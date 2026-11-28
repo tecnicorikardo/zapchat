@@ -1,0 +1,43 @@
+{
+  "id": "FEAT-001",
+  "type": "feat",
+  "description": "PWA Foundation: Create project structure at c:\\projetos\\ZapChat\\web\\ with index.html SPA shell, manifest.json, service-worker.js for offline caching, firebase-messaging-sw.js for FCM background messages, firebase-config.js with Firebase SDK v10 modular init, supabase-service.js wrapping gateway + storage + realtime calls, app.js SPA router, base CSS with WhatsApp-style green theme (#075E54 primary, #25D366 accent, #128C7E secondary), responsive breakpoints (mobile-first, 768px tablet, 1024px desktop), and placeholder PWA icons.",
+  "status": "completed",
+  "steps": [
+    "Create web/ directory structure: web/, web/css/, web/js/, web/assets/icons/",
+    "Create web/index.html: SPA shell with <div id='app'></div>, import Firebase SDK v10 modular via CDN (import maps or script type='module'), load app.js as ES6 module, include meta viewport, theme-color, link to manifest.json, link to css/styles.css",
+    "Create web/manifest.json: name 'ZapChat', short_name 'ZapChat', start_url './', display 'standalone', background_color '#075E54', theme_color '#075E54', icons array referencing assets/icons/icon-192.png and icon-512.png",
+    "Create web/service-worker.js: Cache-first strategy for app shell (index.html, css/styles.css, js/*.js), network-first for Firebase/Supabase API calls, install event caches CACHE_NAME v1 assets, activate event clears old caches, fetch event serves from cache or network",
+    "Create web/firebase-messaging-sw.js: Import Firebase Messaging SDK, initialize Firebase app with same config as main app, handle background FCM messages via onBackgroundMessage (show notification with title = data.senderName, body = data.messagePreview, click action opens /chat/{conversationId})",
+    "Create web/js/firebase-config.js: Export initFirebase() function that calls initializeApp(firebaseConfig) with provided config, exports `auth`, `db` (Firestore), `messaging` (FCM) instances using getAuth(), getFirestore(), getMessaging(). Include comment: 'Add SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY here as exported constants (extract from Android .env or Supabase dashboard)'",
+    "Create web/js/supabase-service.js: Export functions invokeGateway(action, params) wrapping fetch to {SUPABASE_URL}/functions/v1/zapchat-gateway with apikey and Authorization Bearer {firebaseIdToken} headers, uploadToStorage(bucket, path, blob, mimeType) wrapping POST to {SUPABASE_URL}/storage/v1/object/{bucket}/{path} with x-upsert: true, subscribeRealtimeMessages(conversationId, callback) wrapping WebSocket to wss://{supabase_host}/realtime/v1/websocket with postgres_changes config for messages table filtered by conversation_id",
+    "Create web/js/app.js: Export initApp() function that registers service worker (navigator.serviceWorker.register('/service-worker.js')), sets up SPA routing (hash-based: #/, #/login, #/signup, #/chats, #/chat/:id, #/contacts, #/profile), listens to window hashchange event, renders appropriate screen into #app div by calling auth.renderLogin(), chat.renderChatList(), etc. based on route. Include Auth state listener (Firebase onAuthStateChanged) that redirects to #/login if not authenticated, #/chats if authenticated.",
+    "Create web/css/styles.css: CSS reset, :root variables (--primary-green: #075E54, --accent-green: #25D366, --secondary-green: #128C7E, --bg-light: #f0f2f5, --text-dark: #111, --text-light: #667781, --white: #fff), mobile-first base styles (font-family: system-ui, body background --bg-light), .header class (background --primary-green, color --white, padding, flexbox), .btn-primary class (background --accent-green, color --white, border-radius 8px, padding 12px 24px), .btn-secondary, .input-field class (border 1px solid #ddd, padding 12px, border-radius 8px, width 100%), .message-bubble class (background --white for received, --accent-green for sent, padding 8px 12px, border-radius 12px, max-width 70%, word-wrap), @media (min-width: 768px) tablet adjustments, @media (min-width: 1024px) desktop layout (sidebar + main content split)",
+    "Create placeholder assets/icons/icon-192.png and assets/icons/icon-512.png: Use simple green square placeholder images (can be generated later or replaced with actual logo). Note in findings: 'User should replace placeholder icons with actual ZapChat logo in 192x192 and 512x512 PNG format'",
+    "Register service worker in app.js initApp() with error handling (try-catch, log errors to console)"
+  ],
+  "acceptance_criteria": [
+    "web/ directory exists with all subdirectories (css, js, assets/icons)",
+    "index.html opens in browser and displays empty app shell with #app div",
+    "manifest.json is valid JSON and recognized by browser (Chrome DevTools > Application > Manifest shows no errors)",
+    "service-worker.js registers successfully (Chrome DevTools > Application > Service Workers shows 'activated' status)",
+    "firebase-messaging-sw.js is present at web root (required for FCM to find it)",
+    "firebase-config.js exports auth, db, messaging instances without runtime errors (verify in browser console: import('./js/firebase-config.js').then(m => console.log(m.auth, m.db, m.messaging)))",
+    "supabase-service.js exports invokeGateway, uploadToStorage, subscribeRealtimeMessages functions",
+    "app.js SPA router responds to hash changes: navigating to #/login, #/chats, etc. logs route change to console (actual screen rendering implemented in later FEATs)",
+    "CSS loads correctly, :root variables are defined, .btn-primary and .input-field classes exist"
+  ],
+  "verification": [
+    "Serve web/ directory: `python -m http.server 8000` from c:\\projetos\\ZapChat\\web\\ or `npx serve c:\\projetos\\ZapChat\\web\\`",
+    "Open http://localhost:8000 in Chrome",
+    "Open DevTools (F12) > Console: Verify no JavaScript errors on initial load",
+    "Open DevTools > Application > Manifest: Verify manifest.json is loaded, name is 'ZapChat', icons are referenced",
+    "Open DevTools > Application > Service Workers: Verify service-worker.js is registered and status is 'activated'",
+    "Open DevTools > Console: Run `import('./js/firebase-config.js').then(m => console.log('Firebase:', m.auth, m.db, m.messaging))` - should log Firebase instances without errors (note: actual Firebase connection will fail until API key is valid, but module should load)",
+    "Open DevTools > Console: Run `import('./js/supabase-service.js').then(m => console.log('Supabase:', m))` - should log exported functions",
+    "Test SPA routing: Manually change URL hash to #/login, #/chats, #/contacts - verify hashchange event logs route in console",
+    "Verify CSS loaded: Open DevTools > Elements > Computed styles - check body background-color is #f0f2f5 (--bg-light)"
+  ],
+  "blocked_reason": null,
+  "findings": "✓ All files created successfully. ✓ Web directory structure established with subdirectories (css, js, assets/icons). ✓ manifest.json validated (name: ZapChat, standalone mode, WhatsApp green theme). ✓ Service worker implements cache-first for app shell and network-first for API calls. ✓ Firebase Messaging SW configured with background message handler. ✓ firebase-config.js exports auth, db, messaging instances using Firebase SDK v10 modular. ✓ supabase-service.js implements gateway invocation, storage upload, and realtime WebSocket subscription. ✓ app.js SPA router handles hash-based navigation (#/login, #/chats, #/chat/:id, #/contacts, #/profile) with auth state listener. ✓ CSS implemented with WhatsApp-style green theme variables, mobile-first responsive design, tablet (768px) and desktop (1024px) breakpoints. ✓ Placeholder icons created (192x192 and 512x512 PNG). ✓ Server tested on http://localhost:8000 - responds with 200 OK. NOTE: User should replace placeholder icons with actual ZapChat logo. NOTE: SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY must be added to firebase-config.js before Supabase features work."
+}
