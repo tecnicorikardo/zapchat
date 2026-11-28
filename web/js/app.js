@@ -1,9 +1,11 @@
 import { initFirebase, auth } from './firebase-config.js';
 import { onAuthStateChanged } from 'firebase/auth';
 import * as authModule from './auth.js';
+import * as chatModule from './chat.js';
 
 // SPA Router state
 let currentRoute = '';
+let currentUnsubscribe = null;
 
 /**
  * Initialize the PWA application
@@ -74,6 +76,12 @@ function handleRouteChange() {
   console.log('[Router] Route changed:', route);
   currentRoute = route;
 
+  // Cleanup previous route listeners
+  if (currentUnsubscribe && typeof currentUnsubscribe === 'function') {
+    currentUnsubscribe();
+    currentUnsubscribe = null;
+  }
+
   // Parse route and params
   const [path, ...params] = route.split('/').filter(p => p);
 
@@ -86,10 +94,10 @@ function handleRouteChange() {
       renderSignup();
       break;
     case 'chats':
-      renderChatList();
+      currentUnsubscribe = renderChatList();
       break;
     case 'chat':
-      renderChatDetail(params[0]); // conversationId
+      currentUnsubscribe = renderChatDetail(params[0]); // conversationId
       break;
     case 'contacts':
       renderContacts();
@@ -146,32 +154,20 @@ function renderSignup() {
 }
 
 /**
- * Render chat list screen (placeholder for FEAT-003)
+ * Render chat list screen
+ * @returns {function} Unsubscribe function for cleanup
  */
 function renderChatList() {
-  const app = document.getElementById('app');
-  app.innerHTML = `
-    <div class="screen-placeholder">
-      <h1>Chat List Screen</h1>
-      <p>Lista de conversas será implementada em FEAT-003</p>
-      <p>Route: #/chats</p>
-    </div>
-  `;
+  return chatModule.renderChatList();
 }
 
 /**
- * Render chat detail screen (placeholder for FEAT-004)
+ * Render chat detail screen
  * @param {string} conversationId - Conversation ID
+ * @returns {function} Unsubscribe function for cleanup
  */
 function renderChatDetail(conversationId) {
-  const app = document.getElementById('app');
-  app.innerHTML = `
-    <div class="screen-placeholder">
-      <h1>Chat Detail Screen</h1>
-      <p>Tela de chat será implementada em FEAT-004</p>
-      <p>Route: #/chat/${conversationId || 'unknown'}</p>
-    </div>
-  `;
+  return chatModule.renderChatDetail(conversationId);
 }
 
 /**
