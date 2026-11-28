@@ -136,6 +136,9 @@ export function renderChatList() {
     <div class="chat-header">
       <h1 class="header-title">ZapChat</h1>
       <div class="header-actions">
+        <button id="contacts-btn" class="btn btn-secondary" style="padding: 8px 16px; font-size: 14px; margin-right: 8px;">
+          Contatos
+        </button>
         <button id="logout-btn" class="btn btn-secondary" style="padding: 8px 16px; font-size: 14px;">
           Sair
         </button>
@@ -145,6 +148,12 @@ export function renderChatList() {
       <div class="loading-indicator">Carregando conversas...</div>
     </div>
   `;
+  
+  // Setup contacts button
+  const contactsBtn = document.getElementById('contacts-btn');
+  contactsBtn.addEventListener('click', () => {
+    window.location.hash = '#/contacts';
+  });
   
   // Setup logout button
   const logoutBtn = document.getElementById('logout-btn');

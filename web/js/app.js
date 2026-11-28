@@ -2,6 +2,7 @@ import { initFirebase, auth } from './firebase-config.js';
 import { onAuthStateChanged } from 'firebase/auth';
 import * as authModule from './auth.js';
 import * as chatModule from './chat.js';
+import * as contactsModule from './contacts.js';
 
 // SPA Router state
 let currentRoute = '';
@@ -174,14 +175,7 @@ function renderChatDetail(conversationId) {
  * Render contacts screen (placeholder for FEAT-005)
  */
 function renderContacts() {
-  const app = document.getElementById('app');
-  app.innerHTML = `
-    <div class="screen-placeholder">
-      <h1>Contacts Screen</h1>
-      <p>Tela de contatos será implementada em FEAT-005</p>
-      <p>Route: #/contacts</p>
-    </div>
-  `;
+  currentUnsubscribe = contactsModule.renderContacts();
 }
 
 /**
