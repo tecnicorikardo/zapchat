@@ -1,5 +1,6 @@
 import { initFirebase, auth } from './firebase-config.js';
 import { onAuthStateChanged } from 'firebase/auth';
+import * as authModule from './auth.js';
 
 // SPA Router state
 let currentRoute = '';
@@ -114,13 +115,18 @@ function setupAuthListener() {
   onAuthStateChanged(auth, (user) => {
     console.log('[Auth] State changed:', user ? `Logged in as ${user.email}` : 'Not logged in');
 
+    // Get current route path
+    const hash = window.location.hash || '#/';
+    const route = hash.substring(1);
+    const [path] = route.split('/').filter(p => p);
+
     // Redirect based on auth state and current route
-    if (!user && !['login', 'signup'].includes(currentRoute.split('/')[0])) {
-      console.log('[Auth] Redirecting to login');
-      window.location.hash = '#/login';
-    } else if (user && ['login', 'signup', ''].includes(currentRoute.split('/')[0])) {
+    if (user && ['login', 'signup', ''].includes(path)) {
       console.log('[Auth] Redirecting to chats');
       window.location.hash = '#/chats';
+    } else if (!user && !['login', 'signup'].includes(path)) {
+      console.log('[Auth] Redirecting to login');
+      window.location.hash = '#/login';
     }
   });
 }
@@ -129,28 +135,14 @@ function setupAuthListener() {
  * Render login screen (placeholder for FEAT-002)
  */
 function renderLogin() {
-  const app = document.getElementById('app');
-  app.innerHTML = `
-    <div class="screen-placeholder">
-      <h1>Login Screen</h1>
-      <p>Tela de login será implementada em FEAT-002</p>
-      <p>Route: #/login</p>
-    </div>
-  `;
+  authModule.renderLogin();
 }
 
 /**
  * Render signup screen (placeholder for FEAT-002)
  */
 function renderSignup() {
-  const app = document.getElementById('app');
-  app.innerHTML = `
-    <div class="screen-placeholder">
-      <h1>Signup Screen</h1>
-      <p>Tela de cadastro será implementada em FEAT-002</p>
-      <p>Route: #/signup</p>
-    </div>
-  `;
+  authModule.renderSignup();
 }
 
 /**

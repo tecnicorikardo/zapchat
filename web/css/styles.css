@@ -249,6 +249,59 @@ body {
   }
 }
 
+/* Auth screens */
+.auth-container {
+  max-width: 400px;
+  margin: 80px auto;
+  padding: 32px;
+  background-color: var(--white);
+  border-radius: 12px;
+  box-shadow: 0 4px 16px var(--shadow);
+}
+
+.auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.auth-title {
+  font-size: 24px;
+  font-weight: bold;
+  color: var(--primary-green);
+  margin-bottom: 16px;
+  text-align: center;
+}
+
+.auth-error {
+  color: #c53030;
+  padding: 12px;
+  background-color: #fee;
+  border-radius: 8px;
+  margin-bottom: 16px;
+  display: none;
+  font-size: 0.95rem;
+}
+
+.auth-link {
+  color: var(--accent-green);
+  text-decoration: none;
+  text-align: center;
+  margin-top: 16px;
+  font-size: 0.95rem;
+  transition: color 0.2s ease;
+}
+
+.auth-link:hover {
+  color: var(--secondary-green);
+  text-decoration: underline;
+}
+
+.btn-disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
 /* Utility classes */
 .hidden {
   display: none !important;
