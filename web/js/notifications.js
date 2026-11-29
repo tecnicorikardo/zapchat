@@ -5,10 +5,9 @@ import { invokeGateway } from './supabase-service.js';
 
 /**
  * VAPID public key from Firebase Console
- * Replace with your VAPID public key from:
  * Firebase Console > Project Settings > Cloud Messaging > Web Push certificates > Key pair
  */
-export const VAPID_KEY = 'YOUR_VAPID_PUBLIC_KEY';
+export const VAPID_KEY = 'BHsCJYaQcpwEzDXe_mypc5YTn0siV4Lz-homSGfKzWg1LsRjuqh60QIN7G-qRoU-F0lueViOQQE4KiKTiic6YnY';
 
 /**
  * Show toast notification

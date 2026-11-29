@@ -14,16 +14,11 @@ const firebaseConfig = {
   appId: "1:422833785143:web:b7668aa52ab3fb0e91b2b2"
 };
 
-// Add SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY here
-// Extract from Android .env or Supabase dashboard
-// IMPORTANT: Replace these placeholder values with actual Supabase credentials
-// Example:
-// export const SUPABASE_URL = 'https://your-project.supabase.co';
-// export const SUPABASE_PUBLISHABLE_KEY = 'your-anon-key';
-
-// TODO: User must replace these with actual values from Supabase dashboard
-export const SUPABASE_URL = '';
-export const SUPABASE_PUBLISHABLE_KEY = '';
+// Supabase configuration from .env
+// These credentials are public and safe for client-side use
+// Row-level security is enforced server-side
+export const SUPABASE_URL = 'https://igejcydzzcscojmpxgpi.supabase.co';
+export const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_Rz-S6j6wnpZcQ33yLGQ82w_Q_N6Byxp';
 
 // Flag to check if Supabase is configured
 export const isSupabaseConfigured = () => {
