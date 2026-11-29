@@ -3,6 +3,7 @@ package com.example
 import android.Manifest
 import android.os.Build
 import android.os.Bundle
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -238,17 +239,23 @@ private fun AuthenticatedZapChatShell(
         LaunchedEffect(notificationConversationId, isExpanded) {
             val conversationId = notificationConversationId?.takeIf { it.isNotBlank() }
                 ?: return@LaunchedEffect
-            chatListViewModel.restoreConversation(conversationId)
-            if (isExpanded) {
-                selectedConversationId = conversationId
-                navController.navigateToTopLevel(Routes.CHATS)
-            } else {
-                navController.navigate(Routes.chatDetail(conversationId)) {
-                    popUpTo(navController.graph.findStartDestination().id)
-                    launchSingleTop = true
+            
+            chatListViewModel.restoreConversation(conversationId).onSuccess {
+                if (isExpanded) {
+                    selectedConversationId = conversationId
+                    navController.navigateToTopLevel(Routes.CHATS)
+                } else {
+                    navController.navigate(Routes.chatDetail(conversationId)) {
+                        popUpTo(navController.graph.findStartDestination().id)
+                        launchSingleTop = true
+                    }
                 }
+                onNotificationHandled()
+            }.onFailure { error ->
+                // Log failure but still handle notification to prevent repeated attempts
+                Log.w("MainActivity", "Failed to restore conversation: ${error.message}")
+                onNotificationHandled()
             }
-            onNotificationHandled()
         }
 
         val topLevelDestinations = listOf(
