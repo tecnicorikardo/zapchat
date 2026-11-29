@@ -403,17 +403,55 @@ function renderContactItem(container, contact, showAddButton) {
   
   const item = document.createElement('div');
   item.className = 'contact-item';
-  item.innerHTML = `
-    <div class="contact-avatar">
-      ${contact.avatarUrl ? `<img src="${contact.avatarUrl}" alt="${contact.displayName}" style="width: 100%; height: 100%; border-radius: 50%; object-fit: cover;">` : initials}
-    </div>
-    <div class="contact-info">
-      <div class="contact-name">${contact.displayName}</div>
-      ${contact.username ? `<div class="contact-username">@${contact.username}</div>` : ''}
-      ${bio ? `<div class="contact-bio">${bio}</div>` : ''}
-    </div>
-    ${showAddButton ? `<button class="add-contact-btn" data-uid="${contact.contactUid}">Adicionar</button>` : ''}
-  `;
+  
+  // Create avatar container
+  const avatarDiv = document.createElement('div');
+  avatarDiv.className = 'contact-avatar';
+  
+  if (contact.avatarUrl && (contact.avatarUrl.startsWith('http://') || contact.avatarUrl.startsWith('https://'))) {
+    const avatarImg = document.createElement('img');
+    avatarImg.setAttribute('src', contact.avatarUrl);
+    avatarImg.setAttribute('alt', contact.displayName || 'Avatar');
+    avatarImg.style.cssText = 'width: 100%; height: 100%; border-radius: 50%; object-fit: cover;';
+    avatarDiv.appendChild(avatarImg);
+  } else {
+    avatarDiv.textContent = initials;
+  }
+  
+  // Create info container
+  const infoDiv = document.createElement('div');
+  infoDiv.className = 'contact-info';
+  
+  const nameDiv = document.createElement('div');
+  nameDiv.className = 'contact-name';
+  nameDiv.textContent = contact.displayName || 'Contato';
+  infoDiv.appendChild(nameDiv);
+  
+  if (contact.username) {
+    const usernameDiv = document.createElement('div');
+    usernameDiv.className = 'contact-username';
+    usernameDiv.textContent = '@' + contact.username;
+    infoDiv.appendChild(usernameDiv);
+  }
+  
+  if (bio) {
+    const bioDiv = document.createElement('div');
+    bioDiv.className = 'contact-bio';
+    bioDiv.textContent = bio;
+    infoDiv.appendChild(bioDiv);
+  }
+  
+  item.appendChild(avatarDiv);
+  item.appendChild(infoDiv);
+  
+  // Add button if needed
+  if (showAddButton) {
+    const addBtn = document.createElement('button');
+    addBtn.className = 'add-contact-btn';
+    addBtn.setAttribute('data-uid', contact.contactUid);
+    addBtn.textContent = 'Adicionar';
+    item.appendChild(addBtn);
+  }
   
   // Click handler for contact item (not on button)
   item.addEventListener('click', async (e) => {

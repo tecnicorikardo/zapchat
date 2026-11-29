@@ -228,24 +228,65 @@ export function renderChatList() {
         const timestamp = formatTimestamp(conversation.lastMessageAt);
         const initials = getInitials(otherName);
         
-        // Create conversation item
+        // Create conversation item - using DOM methods to prevent XSS
         const item = document.createElement('div');
         item.className = 'chat-list-item';
-        item.innerHTML = `
-          <div class="chat-avatar">
-            ${otherAvatar ? `<img src="${otherAvatar}" alt="${otherName}" style="width: 100%; height: 100%; border-radius: 50%; object-fit: cover;">` : initials}
-          </div>
-          <div class="chat-preview">
-            <div style="display: flex; justify-content: space-between; align-items: center;">
-              <span class="chat-name">${otherName}</span>
-              <span class="chat-time">${timestamp}</span>
-            </div>
-            <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px;">
-              <span class="chat-last-message">${lastMessageText}</span>
-              ${unreadCount > 0 ? `<span class="unread-badge">${unreadCount}</span>` : ''}
-            </div>
-          </div>
-        `;
+        
+        // Create avatar container
+        const avatarDiv = document.createElement('div');
+        avatarDiv.className = 'chat-avatar';
+        
+        if (otherAvatar && (otherAvatar.startsWith('http://') || otherAvatar.startsWith('https://'))) {
+          const avatarImg = document.createElement('img');
+          avatarImg.setAttribute('src', otherAvatar);
+          avatarImg.setAttribute('alt', otherName);
+          avatarImg.style.cssText = 'width: 100%; height: 100%; border-radius: 50%; object-fit: cover;';
+          avatarDiv.appendChild(avatarImg);
+        } else {
+          avatarDiv.textContent = initials;
+        }
+        
+        // Create preview container
+        const previewDiv = document.createElement('div');
+        previewDiv.className = 'chat-preview';
+        
+        // Create top row (name + time)
+        const topRow = document.createElement('div');
+        topRow.style.cssText = 'display: flex; justify-content: space-between; align-items: center;';
+        
+        const nameSpan = document.createElement('span');
+        nameSpan.className = 'chat-name';
+        nameSpan.textContent = otherName;
+        
+        const timeSpan = document.createElement('span');
+        timeSpan.className = 'chat-time';
+        timeSpan.textContent = timestamp;
+        
+        topRow.appendChild(nameSpan);
+        topRow.appendChild(timeSpan);
+        
+        // Create bottom row (message + badge)
+        const bottomRow = document.createElement('div');
+        bottomRow.style.cssText = 'display: flex; justify-content: space-between; align-items: center; gap: 8px;';
+        
+        const messageSpan = document.createElement('span');
+        messageSpan.className = 'chat-last-message';
+        messageSpan.textContent = lastMessageText;
+        
+        bottomRow.appendChild(messageSpan);
+        
+        if (unreadCount > 0) {
+          const badge = document.createElement('span');
+          badge.className = 'unread-badge';
+          badge.textContent = unreadCount.toString();
+          bottomRow.appendChild(badge);
+        }
+        
+        previewDiv.appendChild(topRow);
+        previewDiv.appendChild(bottomRow);
+        
+        item.appendChild(avatarDiv);
+        item.appendChild(previewDiv);
         
         // Click handler to navigate to chat detail
         item.addEventListener('click', () => {
@@ -395,44 +436,62 @@ export function renderChatDetail(conversationId) {
         const message = docSnap.data();
         const isSent = message.senderId === currentUser.uid;
         
-        // Create message bubble
+        // Create message bubble using DOM methods to prevent XSS
         const bubble = document.createElement('div');
         bubble.className = `message-bubble ${isSent ? 'sent' : 'received'}`;
         
-        let content = '';
-        
         // Handle different message types
         if (message.messageType === 'IMAGE' && message.mediaUrl) {
-          content = `
-            <img src="${message.mediaUrl}" alt="Imagem" style="max-width: 100%; border-radius: 8px; margin-bottom: 4px;">
-          `;
+          const mediaUrl = message.mediaUrl || '';
+          if (mediaUrl.startsWith('http://') || mediaUrl.startsWith('https://')) {
+            const img = document.createElement('img');
+            img.setAttribute('src', mediaUrl);
+            img.setAttribute('alt', 'Imagem');
+            img.style.cssText = 'max-width: 100%; border-radius: 8px; margin-bottom: 4px;';
+            bubble.appendChild(img);
+          }
         } else if (message.messageType === 'FILE' && message.mediaUrl) {
-          const fileName = message.mediaName || 'Arquivo';
-          content = `
-            <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 4px;">
-              <span style="font-size: 20px;">📎</span>
-              <span style="text-decoration: underline;">${fileName}</span>
-            </div>
-          `;
+          const fileDiv = document.createElement('div');
+          fileDiv.style.cssText = 'display: flex; align-items: center; gap: 8px; margin-bottom: 4px;';
+          
+          const iconSpan = document.createElement('span');
+          iconSpan.style.fontSize = '20px';
+          iconSpan.textContent = '📎';
+          
+          const nameSpan = document.createElement('span');
+          nameSpan.style.textDecoration = 'underline';
+          nameSpan.textContent = message.mediaName || 'Arquivo';
+          
+          fileDiv.appendChild(iconSpan);
+          fileDiv.appendChild(nameSpan);
+          bubble.appendChild(fileDiv);
         }
         
-        // Add text content
+        // Add text content - safe from XSS
         if (message.content) {
-          content += `<div>${message.content}</div>`;
+          const contentDiv = document.createElement('div');
+          contentDiv.textContent = message.content;
+          bubble.appendChild(contentDiv);
         }
         
         // Add timestamp and status
         const timestamp = formatTimestamp(message.createdAt);
         const statusIcon = isSent ? (message.status === 'READ' ? '✓✓' : '✓') : '';
         
-        content += `
-          <div style="display: flex; justify-content: flex-end; gap: 4px; font-size: 11px; margin-top: 4px; opacity: 0.8;">
-            <span>${timestamp}</span>
-            ${statusIcon ? `<span>${statusIcon}</span>` : ''}
-          </div>
-        `;
+        const metaDiv = document.createElement('div');
+        metaDiv.style.cssText = 'display: flex; justify-content: flex-end; gap: 4px; font-size: 11px; margin-top: 4px; opacity: 0.8;';
         
-        bubble.innerHTML = content;
+        const timeSpan = document.createElement('span');
+        timeSpan.textContent = timestamp;
+        metaDiv.appendChild(timeSpan);
+        
+        if (statusIcon) {
+          const statusSpan = document.createElement('span');
+          statusSpan.textContent = statusIcon;
+          metaDiv.appendChild(statusSpan);
+        }
+        
+        bubble.appendChild(metaDiv);
         messagesList.appendChild(bubble);
       });
       
@@ -501,6 +560,12 @@ export function renderChatDetail(conversationId) {
   });
   
   return () => {
+    // Clear typing status before cleanup
+    if (conversationId && currentUser) {
+      updateDoc(conversationRef, {
+        typingUserIds: arrayRemove(currentUser.uid)
+      }).catch(err => console.warn('[Chat] Typing cleanup failed:', err));
+    }
     cleanupListeners();
   };
 }

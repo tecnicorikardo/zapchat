@@ -4,9 +4,12 @@ const APP_SHELL = [
   '/index.html',
   '/css/styles.css',
   '/js/app.js',
-  '/js/firebase-config.js',
-  '/js/supabase-service.js',
-  '/manifest.json'
+  '/manifest.json',
+  // Firebase SDK from CDN for offline support
+  'https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js',
+  'https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js',
+  'https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js',
+  'https://www.gstatic.com/firebasejs/10.7.1/firebase-messaging.js'
 ];
 
 // Install event - cache app shell

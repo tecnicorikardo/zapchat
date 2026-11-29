@@ -66,10 +66,13 @@ function validateProfileForm(formData) {
     errors.push('Bio deve ter no máximo 200 caracteres');
   }
   
-  // Validate avatarUrl
+  // Validate avatarUrl - whitelist http/https protocols only
   if (formData.avatarUrl && formData.avatarUrl.trim().length > 0) {
     try {
-      new URL(formData.avatarUrl);
+      const url = new URL(formData.avatarUrl);
+      if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+        errors.push('URL do avatar deve começar com http:// ou https://');
+      }
       if (formData.avatarUrl.length > 1000) {
         errors.push('URL do avatar deve ter no máximo 1000 caracteres');
       }

@@ -318,7 +318,11 @@ export function renderSignup() {
       const usernameRef = doc(db, 'usernames', generatedUsername);
       const usernameSnap = await getDoc(usernameRef);
       
+      let finalUsername = generatedUsername;
+      let finalNameTokens = generateNameTokens(name);
+      
       if (!usernameSnap.exists()) {
+        // Username available - create index
         await setDoc(usernameRef, {
           userId: user.uid,
           username: generatedUsername,
@@ -326,28 +330,35 @@ export function renderSignup() {
           bio: '',
           avatarUrl: '',
           isDiscoverable: true,
-          nameSearchTokens: generateNameTokens(name),
+          nameSearchTokens: finalNameTokens,
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp()
         });
         console.log('[Auth] Username index created');
       } else {
         // Username collision - append random digits
-        const uniqueUsername = `${generatedUsername}_${Math.floor(Math.random() * 10000)}`;
-        await setDoc(doc(db, 'usernames', uniqueUsername), {
+        finalUsername = `${generatedUsername}_${Math.floor(Math.random() * 10000)}`;
+        
+        // Create index with new username - regenerate tokens for consistency
+        await setDoc(doc(db, 'usernames', finalUsername), {
           userId: user.uid,
-          username: uniqueUsername,
+          username: finalUsername,
           displayName: name,
           bio: '',
           avatarUrl: '',
           isDiscoverable: true,
-          nameSearchTokens: generateNameTokens(name),
+          nameSearchTokens: finalNameTokens,
           createdAt: serverTimestamp(),
           updatedAt: serverTimestamp()
         });
+        
         // Update user doc with actual username
-        await setDoc(userRef, { username: uniqueUsername }, { merge: true });
-        console.log('[Auth] Username index created with unique name:', uniqueUsername);
+        await updateDoc(userRef, { 
+          username: finalUsername,
+          updatedAt: serverTimestamp()
+        });
+        
+        console.log('[Auth] Username index created with unique name:', finalUsername);
       }
       
       // Create presence entry
