@@ -107,11 +107,8 @@ class ChatListViewModel(
     suspend fun hideConversation(conversationId: String): Result<Unit> =
         repository.hideConversation(conversationId)
 
-    fun restoreConversation(conversationId: String) {
-        viewModelScope.launch {
-            repository.restoreConversation(conversationId)
-        }
-    }
+    suspend fun restoreConversation(conversationId: String): Result<Unit> =
+        repository.restoreConversation(conversationId)
 
     private companion object {
         const val TAG = "ChatListVM"

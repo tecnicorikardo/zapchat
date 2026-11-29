@@ -134,26 +134,9 @@ function createAdminClient(): SupabaseClient {
 }
 
 function readSupabaseSecretKey(): string | undefined {
-  // Supabase managed keys are provided as a JSON map. Prefer the current
-  // service_role key if present, then fall back to the legacy secret key.
-  const currentServiceRoleKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-  if (currentServiceRoleKey) return currentServiceRoleKey;
-
-  const secretKeys = Deno.env.get("SUPABASE_SECRET_KEYS");
-  if (secretKeys) {
-    try {
-      const keys = JSON.parse(secretKeys) as Record<string, unknown>;
-      const serviceRoleKey = keys.service_role;
-      if (typeof serviceRoleKey === "string" && serviceRoleKey.length > 0)
-        return serviceRoleKey;
-    } catch {
-      throw new GatewayError(
-        500,
-        "Supabase secret API key configuration is invalid",
-      );
-    }
-  }
-  return Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  // Set this custom-named Supabase Edge Function secret independently from
+  // Supabase's legacy service_role key so that legacy keys can be disabled.
+  return Deno.env.get("ZAPCHAT_SUPABASE_SECRET_KEY");
 }
 
 function bearerToken(header: string | null): string {
@@ -167,8 +150,18 @@ async function verifyFirebaseIdToken(token: string): Promise<string> {
     const { payload } = await jwtVerify(token, FIREBASE_JWKS, {
       issuer: FIREBASE_ISSUER,
       audience: FIREBASE_PROJECT_ID,
+      algorithms: ["RS256"],
+      requiredClaims: ["exp", "iat", "sub", "auth_time"],
+      clockTolerance: 60,
     });
-    if (typeof payload.sub !== "string" || payload.sub.length === 0) {
+    const now = Math.floor(Date.now() / 1000);
+    if (
+      typeof payload.sub !== "string" ||
+      payload.sub.length === 0 ||
+      payload.sub.length > 128 ||
+      typeof payload.iat !== "number" || payload.iat > now ||
+      typeof payload.auth_time !== "number" || payload.auth_time > now
+    ) {
       throw new GatewayError(401, "Firebase token has no user ID");
     }
     return payload.sub;
@@ -463,6 +456,8 @@ async function syncMessageAndNotify(
   }
   if (savedMessage.push_sent_at) return false;
 
+  // Push de grupo será implementado futuramente.
+  // Atualmente suporta apenas conversas 1-1 (dois participantes).
   const recipientUid = conversation.participantUids.find(
     (participant) => participant !== uid,
   );
@@ -532,9 +527,10 @@ async function sendFcmPush(
       body: JSON.stringify({
         message: {
           token,
-          ...(isTest
-            ? { notification: { title: senderName.slice(0, 80), body: preview.slice(0, 160) } }
-            : {}),
+          notification: {
+            title: senderName.slice(0, 80),
+            body: preview.slice(0, 160),
+          },
           data: {
             conversationId,
             messageId,
@@ -543,7 +539,11 @@ async function sendFcmPush(
             preview: preview.slice(0, 160),
             ...(isTest ? { test: "true" } : {}),
           },
-          android: { priority: "HIGH", ttl: "3600s" },
+          android: {
+            priority: "HIGH",
+            ttl: "3600s",
+            notification: { channel_id: "zapchat_messages" },
+          },
         },
       }),
     },

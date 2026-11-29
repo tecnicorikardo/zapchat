@@ -1,5 +1,5 @@
--- The Edge Function uses the service_role key for trusted profile, conversation,
--- and message synchronization. Bypassing RLS does not grant SQL table privileges.
+-- Secret API keys authenticate through the service_role Postgres role.
+-- Bypassing RLS does not grant SQL table privileges to that database role.
 grant usage on schema public to service_role;
 grant select, insert, update, delete on table
   public.profiles,

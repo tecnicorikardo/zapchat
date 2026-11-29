@@ -30,7 +30,7 @@ Instale Firebase CLI não é necessário. Com Supabase CLI instalado e autentica
 
 ```powershell
 supabase link --project-ref SEU_PROJECT_REF
-supabase functions deploy zapchat-gateway
+supabase functions deploy zapchat-gateway --no-verify-jwt --project-ref SEU_PROJECT_REF
 ```
 
 A configuração da função desativa a validação JWT do gateway Supabase porque o app envia Firebase ID tokens. A Edge Function valida assinatura, emissor, público e expiração desse token antes de qualquer operação.

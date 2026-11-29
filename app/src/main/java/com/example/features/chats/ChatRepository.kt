@@ -582,16 +582,45 @@ class ChatRepository(
             data.withRemovedMember(memberUid)
         }
 
-    suspend fun leaveGroup(conversationId: String): Result<Unit> = mutateGroup(conversationId) { uid, data ->
-        val participants = data.stringList("participantUids")
-        require(uid in participants) { "Você não participa mais deste grupo." }
-        val remaining = participants.filterNot { it == uid }
-        require(remaining.isNotEmpty()) { "Não é possível sair porque você é a última pessoa do grupo." }
-        val removed = data.withRemovedMember(uid).toMutableMap()
-        val admins = data.stringList("adminUids").filterNot { it == uid }.toMutableList()
-        if (admins.isEmpty()) admins.add(remaining.first())
-        removed["adminUids"] = admins
-        removed
+    suspend fun leaveGroup(conversationId: String): Result<Unit> = try {
+        val uid = requireUserId()
+        require(conversationId.isNotBlank()) { "Grupo inválido." }
+        val ref = db.collection("conversations").document(conversationId)
+        db.runTransaction { transaction ->
+            val snapshot = transaction.get(ref)
+            require(snapshot.exists()) { "Grupo não encontrado." }
+            val data = snapshot.data.orEmpty()
+            require(data["isGroup"] == true || !data.string("groupName").isNullOrBlank()) {
+                "Esta conversa não é um grupo."
+            }
+            val participants = data.stringList("participantUids")
+            require(uid in participants) { "Você não participa mais deste grupo." }
+            val remaining = participants.filterNot { it == uid }
+            require(remaining.isNotEmpty()) { "Não é possível sair porque você é a última pessoa do grupo." }
+            
+            // Allow leaving legacy groups (without createdBy/adminUids) - only remove own UID
+            val isLegacyGroup = data.string("createdBy").isNullOrBlank() || 
+                               data.stringList("adminUids").isEmpty()
+            
+            val removed = data.withRemovedMember(uid).toMutableMap()
+            
+            if (!isLegacyGroup) {
+                // For modern groups, handle admin transfer if needed
+                val admins = data.stringList("adminUids").filterNot { it == uid }.toMutableList()
+                if (admins.isEmpty()) admins.add(remaining.first())
+                removed["adminUids"] = admins
+            }
+            // For legacy groups, adminUids removal is already handled in withRemovedMember
+            
+            transaction.update(ref, removed)
+            Unit
+        }.await()
+        Result.success(Unit)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        handleFirestoreError(e, OperationType.UPDATE, "conversations/$conversationId")
+        Result.failure(e)
     }
 
     suspend fun promoteGroupAdmin(conversationId: String, memberUid: String, promote: Boolean): Result<Unit> =
@@ -621,6 +650,14 @@ class ChatRepository(
             require(data["isGroup"] == true || !data.string("groupName").isNullOrBlank()) {
                 "Esta conversa não é um grupo."
             }
+            val participants = data.stringList("participantUids").toSet()
+            val admins = data.stringList("adminUids")
+            require(
+                !data.string("createdBy").isNullOrBlank() && admins.isNotEmpty() &&
+                    admins.all { it in participants }
+            ) {
+                "Este grupo antigo não possui administração registrada. Para manter a segurança, ele precisa ser recriado antes de editar participantes ou sair."
+            }
             transaction.update(ref, mutation(uid, data))
             Unit
         }.await()
@@ -638,7 +675,6 @@ class ChatRepository(
         val avatars = stringMap("participantAvatars").toMutableMap().apply { remove(memberUid) }
         val unread = longMap("unreadCounts").toMutableMap().apply { remove(memberUid) }
         val admins = stringList("adminUids").filterNot { it == memberUid }.toMutableList()
-        if (admins.isEmpty() && participants.isNotEmpty()) admins.add(participants.first())
         return mapOf(
             "participantUids" to participants,
             "participantNames" to names,
@@ -753,33 +789,53 @@ class ChatRepository(
                 "updatedAt" to FieldValue.serverTimestamp()
             ).filterValues { it != null } as Map<String, Any>
 
-            msgRef.set(msgMap).await()
-
             val preview = when (messageType) {
                 MessageType.IMAGE -> "📷 Foto"
                 MessageType.FILE -> "📎 ${mediaName ?: "Arquivo"}"
                 MessageType.TEXT -> cleanContent.take(200)
             }
-            val updatedUnreads = conversation.participantUids.associateWith { participantUid ->
-                if (participantUid == uid) 0L else conversation.unreadCountFor(participantUid).toLong() + 1L
-            }
-            val updatedAvatars = conversation.participantAvatars.toMutableMap().apply {
-                currentProfile.avatarUrl?.takeIf { it.isNotBlank() }?.let { put(uid, it.take(1000)) }
-            }
-            val updatedTyping = conversation.typingUserIds.filter { it != uid }
+            val conversationRef = db.collection("conversations").document(convId)
+            db.runTransaction { transaction ->
+                val snapshot = transaction.get(conversationRef)
+                require(snapshot.exists()) { "Conversa não encontrada." }
+                val latestParticipants = (snapshot.get("participantUids") as? List<*>)
+                    ?.filterIsInstance<String>().orEmpty()
+                require(uid in latestParticipants && latestParticipants.size in 2..32) {
+                    "Você não participa mais desta conversa."
+                }
+                val unreadCounts = ((snapshot.get("unreadCounts") as? Map<*, *>)
+                    ?.mapNotNull { (key, value) ->
+                        if (key is String && value is Number) key to value.toLong() else null
+                    }?.toMap() ?: emptyMap()).toMutableMap()
+                latestParticipants.forEach { participantUid ->
+                    unreadCounts[participantUid] = if (participantUid == uid) 0L
+                    else (unreadCounts[participantUid] ?: 0L) + 1L
+                }
+                val updatedAvatars = ((snapshot.get("participantAvatars") as? Map<*, *>)
+                    ?.mapNotNull { (key, value) ->
+                        if (key is String && value is String) key to value else null
+                    }?.toMap() ?: emptyMap()).toMutableMap().apply {
+                    currentProfile.avatarUrl?.takeIf { it.isNotBlank() }?.let { put(uid, it.take(1000)) }
+                }
+                val typingUserIds = (snapshot.get("typingUserIds") as? List<*>)
+                    ?.filterIsInstance<String>().orEmpty().filterNot { it == uid }
 
-            db.collection("conversations").document(convId).update(
-                mapOf(
-                    "participantAvatars" to updatedAvatars,
-                    "lastMessage" to preview.take(1000),
-                    "lastMessageType" to messageType.name,
-                    "lastMessageSenderId" to uid,
-                    "lastMessageAt" to FieldValue.serverTimestamp(),
-                    "typingUserIds" to updatedTyping,
-                    "unreadCounts" to updatedUnreads,
-                    "updatedAt" to FieldValue.serverTimestamp()
+                transaction.set(msgRef, msgMap + ("participantUids" to latestParticipants))
+                transaction.update(
+                    conversationRef,
+                    mapOf(
+                        "participantAvatars" to updatedAvatars,
+                        "lastMessage" to preview.take(1000),
+                        "lastMessageType" to messageType.name,
+                        "lastMessageSenderId" to uid,
+                        "lastMessageAt" to FieldValue.serverTimestamp(),
+                        "typingUserIds" to typingUserIds,
+                        "unreadCounts" to unreadCounts,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
                 )
-            ).await()
+                Unit
+            }.await()
 
             auth.currentUser?.getIdToken(false)?.await()?.token?.let { idToken ->
                 supabaseService.insertMessage(

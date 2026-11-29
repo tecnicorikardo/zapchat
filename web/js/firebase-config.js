@@ -1,6 +1,6 @@
 import { initializeApp } from 'firebase/app';
 import { getAuth } from 'firebase/auth';
-import { getFirestore } from 'firebase/firestore';
+import { initializeFirestore } from 'firebase/firestore';
 import { getMessaging } from 'firebase/messaging';
 
 // Firebase configuration provided by user
@@ -13,6 +13,8 @@ const firebaseConfig = {
   messagingSenderId: "422833785143",
   appId: "1:422833785143:web:b7668aa52ab3fb0e91b2b2"
 };
+
+const FIRESTORE_DATABASE_ID = 'ai-studio-android-zapchat-a4f5b7c9-fafa-4c96-a1a5-e0fe14c5f095';
 
 // Supabase configuration from .env
 // These credentials are public and safe for client-side use
@@ -35,7 +37,7 @@ export function initFirebase() {
   try {
     app = initializeApp(firebaseConfig);
     auth = getAuth(app);
-    db = getFirestore(app);
+    db = initializeFirestore(app, {}, FIRESTORE_DATABASE_ID);
     
     // Messaging requires HTTPS or localhost
     if ('Notification' in window && (location.protocol === 'https:' || location.hostname === 'localhost')) {

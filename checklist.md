@@ -79,7 +79,7 @@ Foram auditados 7 itens críticos de segurança:
 
 - [ ] **Deploy da Edge Function:**
   ```bash
-  supabase functions deploy zapchat-gateway --project-ref igejcydzzcscojmpxgpi
+  supabase functions deploy zapchat-gateway --no-verify-jwt --project-ref igejcydzzcscojmpxgpi
   ```
 
 ### Firebase (projeto gen-lang-client-0740582324)
@@ -112,3 +112,37 @@ Foram auditados 7 itens críticos de segurança:
 - [ ] Envio de push para todos os participantes de grupos; gateway Supabase ainda trabalha com conversa individual de duas pessoas.
 - [ ] Chamadas de áudio/vídeo e envio de áudio.
 - [ ] Teste real do botão de login Google do PWA.
+
+---
+
+## Funcionalidades Pendentes (Rastreamento Completo)
+
+### PWA
+- [ ] **Chave VAPID:** Configurar chave VAPID para notificações push do PWA (web push)
+- [ ] **Login Google no PWA:** Validar autenticação Google no navegador (teste manual do 28/11 pendente)
+- [ ] **Notificação de teste no PWA:** Implementar e testar notificação de teste no perfil do PWA
+
+### Segurança
+- [ ] **Rotacionar chave service_role legada:** Desativar e rotacionar a chave `service_role` exposta SOMENTE DEPOIS que o gateway estiver validado com a nova `ZAPCHAT_SUPABASE_SECRET_KEY`
+- [ ] **Restringir API keys do Google Cloud:**
+  - Firebase Android API key (em `app/google-services.json`): restringir por SHA-1/SHA-256 do app
+  - Firebase Web API key: restringir por domínio do PWA
+  - Supabase Publishable Key: já é segura por design (não requer restrição)
+
+### Recursos de Grupo
+- [ ] **Foto do grupo:** Upload e exibição de avatar/foto personalizada para grupos
+- [ ] **Link de convite:** Gerar e compartilhar link para adicionar novos membros ao grupo
+- [ ] **Busca de participantes:** Buscar contatos dentro do grupo
+- [ ] **Permissões avançadas:** Configurar quem pode enviar mensagens, editar informações do grupo, etc.
+- [ ] **Histórico para novos membros:** Configurar se novos membros veem mensagens anteriores ou apenas a partir da entrada
+- [ ] **Push de grupo:** Gateway Supabase suportar notificações para conversas com mais de 2 participantes
+
+### Comunicação
+- [ ] **Chamadas de áudio/vídeo:** Implementar integração com WebRTC ou serviço de chamadas
+- [ ] **Mensagem de voz:** Gravar, enviar e reproduzir mensagens de áudio
+
+### Testes Manuais Pendentes (28/11)
+- [ ] **Remover da minha lista:** Testar funcionalidade de ocultar/arquivar conversas
+- [ ] **Notificação de teste:** Validar notificação de teste no perfil do Android
+- [ ] **Login Google no PWA:** Testar fluxo completo de autenticação Google no navegador
+

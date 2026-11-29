@@ -269,7 +269,7 @@ grant usage, select on all sequences in schema public to service_role;
 
 #### c) Fazer deploy da Edge Function:
 ```bash
-supabase functions deploy zapchat-gateway --project-ref igejcydzzcscojmpxgpi
+supabase functions deploy zapchat-gateway --no-verify-jwt --project-ref igejcydzzcscojmpxgpi
 ```
 
 ---

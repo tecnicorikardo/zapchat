@@ -297,6 +297,121 @@ test("Conversations and messages isolate access strictly to participants", async
   );
 });
 
+test("Conversation creation requires the authenticated participant and deterministic ID", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const now = new Date(Date.now() - 2000);
+  const conversation = {
+    participantUids: [ALICE_UID, BOB_UID],
+    participantNames: { [ALICE_UID]: "Alice", [BOB_UID]: "Bob" },
+    participantAvatars: {},
+    lastMessage: "",
+    lastMessageType: "TEXT",
+    lastMessageSenderId: "",
+    lastMessageAt: now,
+    typingUserIds: [],
+    unreadCounts: { [ALICE_UID]: 0, [BOB_UID]: 0 },
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  await assertFails(aliceDb.collection("conversations").doc("wrong_id").set(conversation));
+  await assertFails(
+    aliceDb.collection("conversations").doc(CONV_ID).set({
+      ...conversation,
+      participantUids: [BOB_UID, EVE_UID],
+    })
+  );
+  await assertSucceeds(aliceDb.collection("conversations").doc(CONV_ID).set(conversation));
+});
+
+test("Non-admin group members cannot promote themselves or remove another member", async () => {
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const groupId = "group_0123456789abcdef0123456789abcdef";
+  const group = {
+    participantUids: [ALICE_UID, BOB_UID, EVE_UID],
+    participantNames: { [ALICE_UID]: "Alice", [BOB_UID]: "Bob", [EVE_UID]: "Eve" },
+    participantAvatars: {},
+    groupName: "Equipe",
+    groupDescription: "",
+    createdBy: ALICE_UID,
+    adminUids: [ALICE_UID],
+    isGroup: true,
+    lastMessage: "",
+    lastMessageType: "TEXT",
+    lastMessageSenderId: "",
+    lastMessageAt: new Date(Date.now() - 2000),
+    typingUserIds: [],
+    unreadCounts: { [ALICE_UID]: 0, [BOB_UID]: 0, [EVE_UID]: 0 },
+    createdAt: new Date(Date.now() - 4000),
+    updatedAt: new Date(Date.now() - 2000),
+  };
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    await context.firestore().collection("conversations").doc(groupId).set(group);
+  });
+
+  const ref = bobDb.collection("conversations").doc(groupId);
+  await assertFails(ref.update({ adminUids: [ALICE_UID, BOB_UID], updatedAt: new Date(Date.now() - 1000) }));
+  await assertFails(ref.update({
+    participantUids: [ALICE_UID, BOB_UID],
+    participantNames: { [ALICE_UID]: "Alice", [BOB_UID]: "Bob" },
+    participantAvatars: {},
+    adminUids: [ALICE_UID],
+    unreadCounts: { [ALICE_UID]: 0, [BOB_UID]: 0 },
+    updatedAt: new Date(Date.now() - 1000),
+  }));
+  await assertFails(ref.update({ groupName: "Nome alterado por participante" }));
+});
+
+test("Last admin may leave only when administration is transferred", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const groupId = "group_abcdef0123456789abcdef0123456789";
+  const group = {
+    participantUids: [ALICE_UID, BOB_UID, EVE_UID],
+    participantNames: { [ALICE_UID]: "Alice", [BOB_UID]: "Bob", [EVE_UID]: "Eve" },
+    participantAvatars: {},
+    groupName: "Equipe",
+    groupDescription: "",
+    createdBy: ALICE_UID,
+    adminUids: [ALICE_UID],
+    isGroup: true,
+    lastMessage: "",
+    lastMessageType: "TEXT",
+    lastMessageSenderId: "",
+    lastMessageAt: new Date(Date.now() - 4000),
+    typingUserIds: [],
+    unreadCounts: { [ALICE_UID]: 0, [BOB_UID]: 0, [EVE_UID]: 0 },
+    createdAt: new Date(Date.now() - 5000),
+    updatedAt: new Date(Date.now() - 4000),
+  };
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    await context.firestore().collection("conversations").doc(groupId).set(group);
+  });
+  const ref = aliceDb.collection("conversations").doc(groupId);
+
+  await assertFails(ref.update({
+    participantUids: [BOB_UID, EVE_UID],
+    participantNames: { [BOB_UID]: "Bob", [EVE_UID]: "Eve" },
+    participantAvatars: {},
+    adminUids: [],
+    unreadCounts: { [BOB_UID]: 0, [EVE_UID]: 0 },
+    updatedAt: new Date(Date.now() - 1000),
+  }));
+  await assertSucceeds(ref.update({
+    participantUids: [BOB_UID, EVE_UID],
+    participantNames: { [BOB_UID]: "Bob", [EVE_UID]: "Eve" },
+    participantAvatars: {},
+    adminUids: [BOB_UID],
+    unreadCounts: { [BOB_UID]: 0, [EVE_UID]: 0 },
+    updatedAt: new Date(Date.now() - 1000),
+  }));
+});
+
+test("Reading an unrelated nonexistent conversation is denied", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const unrelatedMissingId = "some_other_user_somebody_else";
+  await assertFails(aliceDb.collection("conversations").doc(unrelatedMissingId).get());
+});
+
 test("Users can save a contact only under their own UID and matching contact UID", async () => {
   const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
   const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
@@ -320,4 +435,78 @@ test("Users can save a contact only under their own UID and matching contact UID
   await assertFails(
     aliceDb.collection("users").doc(ALICE_UID).collection("contacts").doc(EVE_UID).set(contact)
   );
+});
+
+test("Common participant can leave legacy group without createdBy/adminUids", async () => {
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const legacyGroupId = "group_11111111222222223333333344444444";
+  const legacyGroup = {
+    participantUids: [ALICE_UID, BOB_UID, EVE_UID],
+    participantNames: { [ALICE_UID]: "Alice", [BOB_UID]: "Bob", [EVE_UID]: "Eve" },
+    participantAvatars: {},
+    groupName: "Grupo Antigo",
+    groupDescription: "",
+    createdBy: "",  // Legacy: no createdBy
+    adminUids: [],  // Legacy: no adminUids
+    isGroup: true,
+    lastMessage: "",
+    lastMessageType: "TEXT",
+    lastMessageSenderId: "",
+    lastMessageAt: new Date(Date.now() - 4000),
+    typingUserIds: [],
+    unreadCounts: { [ALICE_UID]: 0, [BOB_UID]: 0, [EVE_UID]: 0 },
+    createdAt: new Date(Date.now() - 10000),
+    updatedAt: new Date(Date.now() - 4000),
+  };
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    await context.firestore().collection("conversations").doc(legacyGroupId).set(legacyGroup);
+  });
+
+  // Bob (common participant) can leave the legacy group by removing only his own UID
+  const ref = bobDb.collection("conversations").doc(legacyGroupId);
+  await assertSucceeds(ref.update({
+    participantUids: [ALICE_UID, EVE_UID],
+    participantNames: { [ALICE_UID]: "Alice", [EVE_UID]: "Eve" },
+    participantAvatars: {},
+    adminUids: [],  // adminUids remains empty
+    unreadCounts: { [ALICE_UID]: 0, [EVE_UID]: 0 },
+    updatedAt: new Date(Date.now() - 1000),
+  }));
+});
+
+test("Common participant cannot remove another from legacy group", async () => {
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const legacyGroupId = "group_55555555666666667777777788888888";
+  const legacyGroup = {
+    participantUids: [ALICE_UID, BOB_UID, EVE_UID],
+    participantNames: { [ALICE_UID]: "Alice", [BOB_UID]: "Bob", [EVE_UID]: "Eve" },
+    participantAvatars: {},
+    groupName: "Grupo Antigo 2",
+    groupDescription: "",
+    createdBy: "",  // Legacy: no createdBy
+    adminUids: [],  // Legacy: no adminUids
+    isGroup: true,
+    lastMessage: "",
+    lastMessageType: "TEXT",
+    lastMessageSenderId: "",
+    lastMessageAt: new Date(Date.now() - 4000),
+    typingUserIds: [],
+    unreadCounts: { [ALICE_UID]: 0, [BOB_UID]: 0, [EVE_UID]: 0 },
+    createdAt: new Date(Date.now() - 10000),
+    updatedAt: new Date(Date.now() - 4000),
+  };
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    await context.firestore().collection("conversations").doc(legacyGroupId).set(legacyGroup);
+  });
+
+  // Bob (common participant) CANNOT remove Eve from the legacy group
+  const ref = bobDb.collection("conversations").doc(legacyGroupId);
+  await assertFails(ref.update({
+    participantUids: [ALICE_UID, BOB_UID],  // Trying to remove Eve
+    participantNames: { [ALICE_UID]: "Alice", [BOB_UID]: "Bob" },
+    participantAvatars: {},
+    adminUids: [],
+    unreadCounts: { [ALICE_UID]: 0, [BOB_UID]: 0 },
+    updatedAt: new Date(Date.now() - 1000),
+  }));
 });

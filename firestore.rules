@@ -90,6 +90,7 @@ service cloud.firestore {
     function isValidConversation(data) {
       return data.participantUids is list &&
              data.participantUids.size() >= 1 && data.participantUids.size() <= 32 &&
+             data.participantUids.toSet().size() == data.participantUids.size() &&
              (data.participantUids.size() >= 2 || ('isGroup' in data && data.isGroup == true)) &&
              data.participantUids[0] is string && data.participantUids[0].size() >= 1 && data.participantUids[0].size() <= 128 &&
              (data.participantUids.size() == 1 ||
@@ -112,6 +113,35 @@ service cloud.firestore {
              (!('backgroundColor' in data) || data.backgroundColor is int) &&
              isValidTimestamp(data.createdAt) &&
              isValidTimestamp(data.updatedAt);
+    }
+
+    function hasDeterministicConversationId(conversationId, data) {
+      return data.isGroup == true
+        ? conversationId.matches('^group_[a-fA-F0-9]{32}$')
+        : data.participantUids.size() == 2 &&
+          data.participantUids[0] < data.participantUids[1] &&
+          conversationId == data.participantUids[0] + '_' + data.participantUids[1];
+    }
+
+    function isSafeVoluntaryGroupExit() {
+      let adminsAreValid = existing().createdBy is string &&
+        existing().adminUids is list && existing().adminUids.size() > 0 &&
+        existing().adminUids.toSet().difference(existing().participantUids.toSet()).size() == 0;
+      let oldAdmins = existing().adminUids.toSet();
+      let remainingAdmins = oldAdmins.difference([request.auth.uid].toSet());
+      let remainingParticipants = existing().participantUids.toSet()
+        .difference([request.auth.uid].toSet());
+      
+      // Allow leaving legacy groups (no createdBy/adminUids) - only remove own UID
+      let isLeavingLegacyGroup = !adminsAreValid &&
+        incoming().participantUids.toSet() == existing().participantUids.toSet().difference([request.auth.uid].toSet()) &&
+        !incoming().diff(existing()).affectedKeys().hasAny(['createdBy', 'groupName', 'groupDescription', 'isGroup']);
+      
+      return isLeavingLegacyGroup || (adminsAreValid && incoming().adminUids.toSet().hasOnly(remainingParticipants) &&
+        (remainingAdmins.size() > 0
+          ? incoming().adminUids.toSet() == remainingAdmins
+          : incoming().adminUids.size() == 1 &&
+            incoming().adminUids[0] in remainingParticipants));
     }
 
     function isValidMessage(data) {
@@ -260,8 +290,11 @@ service cloud.firestore {
                        incoming().keys().hasAll(['participantUids', 'participantNames', 'participantAvatars', 'lastMessage', 'lastMessageType', 'lastMessageSenderId', 'lastMessageAt', 'typingUserIds', 'unreadCounts', 'createdAt', 'updatedAt']) &&
                        incoming().keys().hasOnly(['participantUids', 'participantNames', 'participantAvatars', 'groupName', 'groupDescription', 'createdBy', 'adminUids', 'isGroup', 'backgroundColor', 'lastMessage', 'lastMessageType', 'lastMessageSenderId', 'lastMessageAt', 'typingUserIds', 'unreadCounts', 'hiddenFor', 'createdAt', 'updatedAt']) &&
                        isValidConversation(incoming()) &&
-                       (!('isGroup' in incoming()) || incoming().isGroup != true ||
-                        (incoming().createdBy == request.auth.uid && request.auth.uid in incoming().adminUids));
+                       hasDeterministicConversationId(conversationId, incoming()) &&
+                       (incoming().isGroup != true ||
+                        (incoming().createdBy == request.auth.uid &&
+                         incoming().adminUids is list && incoming().adminUids.size() > 0 &&
+                         incoming().adminUids == [request.auth.uid]));
 
       allow update: if isSignedIn() &&
                        isValidId(conversationId) &&
@@ -273,11 +306,18 @@ service cloud.firestore {
                           (incoming().diff(existing()).affectedKeys().hasOnly(['typingUserIds', 'updatedAt']) ||
                            incoming().diff(existing()).affectedKeys().hasOnly(['unreadCounts', 'updatedAt']) ||
                            incoming().diff(existing()).affectedKeys().hasOnly(['participantAvatars', 'backgroundColor', 'lastMessage', 'lastMessageType', 'lastMessageSenderId', 'lastMessageAt', 'typingUserIds', 'unreadCounts', 'hiddenFor', 'updatedAt']))) ||
-                         (existing().isGroup == true && request.auth.uid in existing().adminUids &&
+                         (existing().isGroup == true && existing().createdBy is string &&
+                          existing().adminUids is list && existing().adminUids.size() > 0 &&
+                          existing().adminUids.toSet().difference(existing().participantUids.toSet()).size() == 0 &&
+                          request.auth.uid in existing().adminUids &&
                           incoming().diff(existing()).affectedKeys().hasOnly(['participantUids', 'participantNames', 'participantAvatars', 'groupName', 'groupDescription', 'adminUids', 'unreadCounts', 'updatedAt'])) ||
                          (existing().isGroup == true && !(request.auth.uid in incoming().participantUids) &&
                           existing().participantUids.size() == incoming().participantUids.size() + 1 &&
                           existing().participantUids.toSet().difference([request.auth.uid].toSet()) == incoming().participantUids.toSet() &&
+                          incoming().participantNames.keys().hasOnly(incoming().participantUids) &&
+                          incoming().participantAvatars.keys().hasOnly(incoming().participantUids) &&
+                          incoming().unreadCounts.keys().hasOnly(incoming().participantUids) &&
+                          isSafeVoluntaryGroupExit() &&
                           incoming().diff(existing()).affectedKeys().hasOnly(['participantUids', 'participantNames', 'participantAvatars', 'adminUids', 'unreadCounts', 'updatedAt']))
                        );
 
