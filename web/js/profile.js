@@ -262,7 +262,14 @@ async function loadAndRenderProfileForm() {
     
     const profile = userSnap.data();
     
-    // Render form with profile data
+    // Helper function to escape HTML for safe rendering
+    const escapeHtml = (text) => {
+      const div = document.createElement('div');
+      div.textContent = text || '';
+      return div.innerHTML;
+    };
+    
+    // Render form with profile data - safe from XSS
     const formContainer = document.querySelector('.profile-form');
     formContainer.innerHTML = `
       <form id="profile-form-element">
@@ -272,7 +279,7 @@ async function loadAndRenderProfileForm() {
             type="text" 
             id="displayName" 
             class="form-input" 
-            value="${profile.displayName || ''}"
+            value="${escapeHtml(profile.displayName || '')}"
             maxlength="80"
             required
           >
@@ -284,7 +291,7 @@ async function loadAndRenderProfileForm() {
             type="text" 
             id="username" 
             class="form-input" 
-            value="${profile.username || ''}"
+            value="${escapeHtml(profile.username || '')}"
             pattern="^[a-z0-9_]{3,20}$"
             readonly
             disabled
@@ -300,7 +307,7 @@ async function loadAndRenderProfileForm() {
             class="form-input form-textarea" 
             maxlength="200"
             placeholder="Conte um pouco sobre você..."
-          >${profile.bio || ''}</textarea>
+          >${escapeHtml(profile.bio || '')}</textarea>
           <small style="color: var(--text-light); font-size: 12px;" id="bio-counter">0/200</small>
         </div>
         
@@ -310,7 +317,7 @@ async function loadAndRenderProfileForm() {
             type="url" 
             id="avatarUrl" 
             class="form-input" 
-            value="${profile.avatarUrl || ''}"
+            value="${escapeHtml(profile.avatarUrl || '')}"
             maxlength="1000"
             placeholder="https://..."
           >
