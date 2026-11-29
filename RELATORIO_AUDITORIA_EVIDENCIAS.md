@@ -9,9 +9,9 @@
 
 ## 📊 Sumário Executivo
 
-Auditoria completa realizada com **verificação baseada em evidências concretas** (arquivo:linha, trechos de código, saídas de comando). A auditoria anterior de 29/11 afirmava "100% conforme" baseada apenas em leitura de código, mas esta verificação com evidências encontrou **8 problemas reais** que foram corrigidos.
+Auditoria completa realizada com **verificação baseada em evidências concretas** (arquivo:linha, trechos de código, saídas de comando). A auditoria anterior de 29/11 afirmava "100% conforme" baseada apenas em leitura de código, mas esta verificação com evidências encontrou **9 problemas reais** que foram corrigidos.
 
-**Status Final:** ✅ **8 problemas corrigidos, build bem-sucedido, commit enviado**
+**Status Final:** ✅ **9 problemas corrigidos, suíte Firestore (20/20) aprovada com JDK 21**
 
 ---
 
@@ -315,6 +315,13 @@ firebase deploy --only firestore:rules --project gen-lang-client-0740582324
 - Package name: `com.aistudio.zapchat.mrxkpq`
 - Debug SHA-1: `29:B2:58:C4:31:86:98:84:39:D1:54:E8:86:7F:4F:FC:73:EE:2F:42`
 - Release SHA-1: (adicionar quando disponível)
+
+---
+
+### 10. Alterações Adicionais do Commit `cf0f345`
+- `app/src/main/java/com/example/features/chats/ChatListViewModel.kt`: `restoreConversation` passou a ser `suspend fun ...: Result<Unit>` para permitir aguardar a restauração antes da navegação.
+- `supabase/migrations/202611280002_service_role_table_grants.sql`: comentário atualizado para refletir autenticação via Secret API keys no role `service_role`.
+- `web/index.html`: importmap do Firebase JS SDK atualizado de `10.7.1` para `13.4.0`.
 
 ---
 

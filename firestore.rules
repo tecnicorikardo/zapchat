@@ -116,7 +116,7 @@ service cloud.firestore {
     }
 
     function hasDeterministicConversationId(conversationId, data) {
-      return data.isGroup == true
+      return ('isGroup' in data && data.isGroup == true)
         ? conversationId.matches('^group_[a-fA-F0-9]{32}$')
         : data.participantUids.size() == 2 &&
           data.participantUids[0] < data.participantUids[1] &&
@@ -138,10 +138,12 @@ service cloud.firestore {
       let participantsCorrect = incoming().participantUids.toSet() == remainingParticipants;
       
       // Grupo legado: só permite alterar participantUids, participantNames, participantAvatars, unreadCounts, adminUids, updatedAt
+      // e garante que adminUids permaneça vazio se presente
       let legacyAllowedFields = ['participantUids', 'participantNames', 'participantAvatars', 'unreadCounts', 'adminUids', 'updatedAt'];
       let isLeavingLegacy = isLegacyGroup() &&
         isParticipant &&
         participantsCorrect &&
+        (!('adminUids' in incoming()) || (incoming().adminUids is list && incoming().adminUids.size() == 0)) &&
         incoming().diff(existing()).affectedKeys().hasOnly(legacyAllowedFields);
       
       // Grupo moderno: validar transferência de admin
@@ -310,7 +312,8 @@ service cloud.firestore {
                        incoming().keys().hasOnly(['participantUids', 'participantNames', 'participantAvatars', 'groupName', 'groupDescription', 'createdBy', 'adminUids', 'isGroup', 'backgroundColor', 'lastMessage', 'lastMessageType', 'lastMessageSenderId', 'lastMessageAt', 'typingUserIds', 'unreadCounts', 'hiddenFor', 'createdAt', 'updatedAt']) &&
                        isValidConversation(incoming()) &&
                        hasDeterministicConversationId(conversationId, incoming()) &&
-                       (incoming().isGroup != true ||
+                       (!('isGroup' in incoming()) ||
+                        incoming().isGroup != true ||
                         (incoming().createdBy == request.auth.uid &&
                          incoming().adminUids is list && incoming().adminUids.size() > 0 &&
                          incoming().adminUids == [request.auth.uid]));
@@ -325,12 +328,14 @@ service cloud.firestore {
                           (incoming().diff(existing()).affectedKeys().hasOnly(['typingUserIds', 'updatedAt']) ||
                            incoming().diff(existing()).affectedKeys().hasOnly(['unreadCounts', 'updatedAt']) ||
                            incoming().diff(existing()).affectedKeys().hasOnly(['participantAvatars', 'backgroundColor', 'lastMessage', 'lastMessageType', 'lastMessageSenderId', 'lastMessageAt', 'typingUserIds', 'unreadCounts', 'hiddenFor', 'updatedAt']))) ||
-                         (existing().isGroup == true && existing().createdBy is string &&
+                         (('isGroup' in existing()) && existing().isGroup == true && existing().createdBy is string &&
                           existing().adminUids is list && existing().adminUids.size() > 0 &&
                           existing().adminUids.toSet().difference(existing().participantUids.toSet()).size() == 0 &&
                           request.auth.uid in existing().adminUids &&
+                          request.auth.uid in incoming().participantUids &&
+                          incoming().adminUids is list && incoming().adminUids.size() > 0 &&
                           incoming().diff(existing()).affectedKeys().hasOnly(['participantUids', 'participantNames', 'participantAvatars', 'groupName', 'groupDescription', 'adminUids', 'unreadCounts', 'updatedAt'])) ||
-                         (existing().isGroup == true && !(request.auth.uid in incoming().participantUids) &&
+                         (('isGroup' in existing()) && existing().isGroup == true && !(request.auth.uid in incoming().participantUids) &&
                           existing().participantUids.size() == incoming().participantUids.size() + 1 &&
                           existing().participantUids.toSet().difference([request.auth.uid].toSet()) == incoming().participantUids.toSet() &&
                           incoming().participantNames.keys().hasOnly(incoming().participantUids) &&

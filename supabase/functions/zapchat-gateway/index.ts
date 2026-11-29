@@ -18,6 +18,7 @@ const FIREBASE_JWKS = createRemoteJWKSet(
 );
 const FIREBASE_TOKEN_URL = "https://oauth2.googleapis.com/token";
 const FCM_SCOPE = "https://www.googleapis.com/auth/firebase.messaging";
+const DATASTORE_SCOPE = "https://www.googleapis.com/auth/datastore";
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers":
@@ -36,8 +37,7 @@ class GatewayError extends Error {
   }
 }
 
-let cachedFcmAccessToken: string | null = null;
-let cachedFcmTokenExpiry = 0;
+const cachedGoogleTokens = new Map<string, { token: string; expiry: number }>();
 
 Deno.serve(async (request) => {
   if (request.method === "OPTIONS") {
@@ -298,18 +298,31 @@ async function syncConversation(
 ): Promise<{
   participantUids: string[];
   participantNames: Record<string, string>;
+  isGroup: boolean;
+  groupName: string;
 }> {
   const document = await readFirestoreDocument(
     ["conversations", conversationId],
     firebaseIdToken,
   );
   const participantUids = firestoreStringArray(document, "participantUids");
+  const uniqueCount = new Set(participantUids).size;
   if (
-    participantUids.length !== 2 ||
-    new Set(participantUids).size !== 2 ||
-    !participantUids.includes(uid) ||
-    [...participantUids].sort().join("_") !== conversationId
+    participantUids.length < 2 ||
+    participantUids.length > 32 ||
+    uniqueCount !== participantUids.length ||
+    !participantUids.includes(uid)
   ) {
+    throw new GatewayError(
+      403,
+      "The signed-in user is not a valid conversation participant",
+    );
+  }
+
+  const isGroup =
+    firestoreBoolean(document, "isGroup", false) ||
+    participantUids.length > 2;
+  if (!isGroup && [...participantUids].sort().join("_") !== conversationId) {
     throw new GatewayError(
       403,
       "The signed-in user is not a valid conversation participant",
@@ -319,11 +332,12 @@ async function syncConversation(
   await syncOwnProfile(admin, uid, firebaseIdToken);
   const participantNames = firestoreStringMap(document, "participantNames");
   const [participantOne, participantTwo] = [...participantUids].sort();
-  await ensureProfileExists(
-    admin,
-    participantTwo === uid ? participantOne : participantTwo,
-    participantNames,
-  );
+  if (participantOne !== uid) {
+    await ensureProfileExists(admin, participantOne, participantNames);
+  }
+  if (participantTwo !== uid) {
+    await ensureProfileExists(admin, participantTwo, participantNames);
+  }
 
   const conversation = {
     id: conversationId,
@@ -344,7 +358,8 @@ async function syncConversation(
     .upsert(conversation, { onConflict: "id" });
   if (error)
     throw new GatewayError(500, `Could not sync conversation (${error.code})`);
-  return { participantUids, participantNames };
+  const groupName = firestoreString(document, "groupName", "");
+  return { participantUids, participantNames, isGroup, groupName };
 }
 
 async function ensureProfileExists(
@@ -457,18 +472,21 @@ async function syncMessageAndNotify(
   }
   if (savedMessage.push_sent_at) return false;
 
-  // Push de grupo será implementado futuramente.
-  // Atualmente suporta apenas conversas 1-1 (dois participantes).
-  // Para grupos (3+ participantes), a mensagem é replicada mas push retorna false.
-  if (conversation.participantUids.length !== 2) {
-    // Grupo: não envia push
-    return false;
+  if (conversation.isGroup) {
+    return await sendGroupPushNotifications(
+      admin,
+      uid,
+      conversationId,
+      messageId,
+      conversation,
+      row,
+    );
   }
-  
+
   const recipientUid = conversation.participantUids.find(
     (participant) => participant !== uid,
   );
-  if (!recipientUid) return false;  // Fallback: não deveria acontecer após validação acima
+  if (!recipientUid) return false;
   const { data: recipient, error: recipientError } = await admin
     .from("profiles")
     .select("fcm_token")
@@ -491,38 +509,153 @@ async function syncMessageAndNotify(
       notificationPreview(row.message_type, row.media_name, row.content),
       uid,
     );
-    const { error: updateError } = await admin
-      .from("messages")
-      .update({ push_sent_at: new Date().toISOString() })
-      .eq("firebase_message_id", messageId);
-    if (updateError)
-      throw new GatewayError(
-        500,
-        `Could not mark push as sent (${updateError.code})`,
-      );
+    await markMessagePushSent(admin, messageId, 1, 0);
     return true;
   } catch (error) {
     if (isStaleFcmToken(error)) {
-      await admin
-        .from("profiles")
-        .update({ fcm_token: null })
-        .eq("id", recipientUid);
+      await clearSupabaseFcmToken(admin, recipientUid);
     }
     throw error;
   }
+}
+
+async function sendGroupPushNotifications(
+  admin: SupabaseClient,
+  senderUid: string,
+  conversationId: string,
+  messageId: string,
+  conversation: {
+    participantUids: string[];
+    participantNames: Record<string, string>;
+    groupName: string;
+  },
+  row: {
+    message_type: "TEXT" | "IMAGE" | "FILE";
+    content: string;
+  },
+): Promise<boolean> {
+  const recipientUids = conversation.participantUids.filter(
+    (participant) => participant !== senderUid,
+  );
+  if (recipientUids.length === 0) return false;
+
+  const senderName = conversation.participantNames[senderUid] || "Alguém";
+  const title = conversation.groupName.trim() || "Grupo ZapChat";
+  const body = groupNotificationBody(senderName, row.message_type, row.content);
+  const account = readFirebaseServiceAccount();
+  const datastoreToken = await getGoogleAccessToken(account, DATASTORE_SCOPE);
+
+  let sentCount = 0;
+  let failedCount = 0;
+
+  await Promise.allSettled(
+    recipientUids.map(async (recipientUid) => {
+      try {
+        const userDoc = await readFirestoreDocument(
+          ["users", recipientUid],
+          datastoreToken,
+        );
+        const fcmToken = firestoreString(userDoc, "fcmToken");
+        if (!fcmToken) return;
+
+        await sendFcmPush(
+          fcmToken,
+          conversationId,
+          messageId,
+          title,
+          body,
+          senderUid,
+          false,
+          senderName,
+        );
+        sentCount += 1;
+      } catch (error) {
+        failedCount += 1;
+        if (isStaleFcmToken(error)) {
+          await clearFirestoreFcmToken(recipientUid, datastoreToken);
+          await clearSupabaseFcmToken(admin, recipientUid);
+        }
+      }
+    }),
+  );
+
+  console.info("Group push summary", {
+    conversationId,
+    messageId,
+    recipients: recipientUids.length,
+    sentCount,
+    failedCount,
+  });
+
+  if (sentCount > 0) {
+    await markMessagePushSent(admin, messageId, sentCount, failedCount);
+    return true;
+  }
+  return false;
+}
+
+async function markMessagePushSent(
+  admin: SupabaseClient,
+  messageId: string,
+  sentCount: number,
+  failedCount: number,
+): Promise<void> {
+  const { error: updateError } = await admin
+    .from("messages")
+    .update({ push_sent_at: new Date().toISOString() })
+    .eq("firebase_message_id", messageId);
+  if (updateError) {
+    throw new GatewayError(
+      500,
+      `Could not mark push as sent (${updateError.code})`,
+    );
+  }
+
+  // Best-effort update of delivery counters if migration 202611290001 has been applied.
+  await admin
+    .from("messages")
+    .update({ push_sent_count: sentCount, push_failed_count: failedCount })
+    .eq("firebase_message_id", messageId);
+}
+
+async function clearSupabaseFcmToken(
+  admin: SupabaseClient,
+  uid: string,
+): Promise<void> {
+  await admin.from("profiles").update({ fcm_token: null }).eq("id", uid);
+}
+
+async function clearFirestoreFcmToken(
+  uid: string,
+  datastoreToken: string,
+): Promise<void> {
+  const url =
+    `https://firestore.googleapis.com/v1/projects/${FIREBASE_PROJECT_ID}` +
+    `/databases/${FIRESTORE_DATABASE_ID}/documents/users/${encodeURIComponent(uid)}` +
+    `?updateMask.fieldPaths=fcmToken`;
+  await fetch(url, {
+    method: "PATCH",
+    headers: {
+      Authorization: `Bearer ${datastoreToken}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ fields: { fcmToken: { stringValue: "" } } }),
+  }).catch(() => undefined);
 }
 
 async function sendFcmPush(
   token: string,
   conversationId: string,
   messageId: string,
-  senderName: string,
+  title: string,
   preview: string,
   senderUid: string,
   isTest = false,
+  dataSenderName?: string,
 ): Promise<void> {
   const account = readFirebaseServiceAccount();
-  const accessToken = await getFcmAccessToken(account);
+  const accessToken = await getGoogleAccessToken(account, FCM_SCOPE);
+  const resolvedSenderName = (dataSenderName || title).slice(0, 80);
   const response = await fetch(
     `https://fcm.googleapis.com/v1/projects/${FIREBASE_PROJECT_ID}/messages:send`,
     {
@@ -535,13 +668,13 @@ async function sendFcmPush(
         message: {
           token,
           notification: {
-            title: senderName.slice(0, 80),
+            title: title.slice(0, 80),
             body: preview.slice(0, 160),
           },
           data: {
             conversationId,
             messageId,
-            senderName: senderName.slice(0, 80),
+            senderName: resolvedSenderName,
             senderUid,
             preview: preview.slice(0, 160),
             ...(isTest ? { test: "true" } : {}),
@@ -565,14 +698,18 @@ async function sendFcmPush(
   }
 }
 
-async function getFcmAccessToken(account: JsonMap): Promise<string> {
-  if (cachedFcmAccessToken && cachedFcmTokenExpiry > Date.now() + 60_000) {
-    return cachedFcmAccessToken;
+async function getGoogleAccessToken(
+  account: JsonMap,
+  scope: string,
+): Promise<string> {
+  const cached = cachedGoogleTokens.get(scope);
+  if (cached && cached.expiry > Date.now() + 60_000) {
+    return cached.token;
   }
   const serviceEmail = readString(account, "client_email");
   const privateKey = readString(account, "private_key").replace(/\\n/g, "\n");
   const signingKey = await importPKCS8(privateKey, "RS256");
-  const assertion = await new SignJWT({ scope: FCM_SCOPE })
+  const assertion = await new SignJWT({ scope })
     .setProtectedHeader({ alg: "RS256", typ: "JWT" })
     .setIssuer(serviceEmail)
     .setAudience(FIREBASE_TOKEN_URL)
@@ -591,9 +728,12 @@ async function getFcmAccessToken(account: JsonMap): Promise<string> {
   if (!response.ok || typeof result.access_token !== "string") {
     throw new Error("FCM_OAUTH_TOKEN_FAILED");
   }
-  cachedFcmAccessToken = result.access_token;
-  cachedFcmTokenExpiry = Date.now() + Number(result.expires_in || 3600) * 1000;
-  return cachedFcmAccessToken;
+  const accessToken = result.access_token;
+  cachedGoogleTokens.set(scope, {
+    token: accessToken,
+    expiry: Date.now() + Number(result.expires_in || 3600) * 1000,
+  });
+  return accessToken;
 }
 
 function readFirebaseServiceAccount(): JsonMap {
@@ -628,6 +768,16 @@ function notificationPreview(
   return content || "Nova mensagem";
 }
 
+function groupNotificationBody(
+  senderName: string,
+  type: "TEXT" | "IMAGE" | "FILE",
+  content: string,
+): string {
+  if (type === "IMAGE") return `${senderName}: enviou uma foto`;
+  if (type === "FILE") return `${senderName}: enviou um documento`;
+  return `${senderName}: ${content || "Nova mensagem"}`;
+}
+
 function normalizeMessageType(value: string): "TEXT" | "IMAGE" | "FILE" {
   return value === "IMAGE" || value === "FILE" ? value : "TEXT";
 }
@@ -657,7 +807,11 @@ function isObject(value: unknown): value is JsonMap {
 }
 
 function isStaleFcmToken(error: unknown): boolean {
-  return error instanceof Error && error.message.includes("UNREGISTERED");
+  if (!(error instanceof Error)) return false;
+  return (
+    error.message.includes("UNREGISTERED") ||
+    error.message.includes("INVALID_ARGUMENT")
+  );
 }
 
 function errorMessage(error: unknown): string {

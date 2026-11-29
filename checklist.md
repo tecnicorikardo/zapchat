@@ -109,7 +109,7 @@ Foram auditados 7 itens críticos de segurança:
 
 ## Ainda fora desta entrega
 
-- [ ] Envio de push para todos os participantes de grupos; gateway Supabase ainda trabalha com conversa individual de duas pessoas.
+- [x] Envio de push para todos os participantes de grupos; gateway `zapchat-gateway` agora aceita grupos (2 a 32 participantes), busca `fcmToken` no Firestore, tolera falha parcial e limpa tokens inválidos (`UNREGISTERED` / `INVALID_ARGUMENT`). *(Teste real em celulares pendente.)*
 - [ ] Chamadas de áudio/vídeo e envio de áudio.
 - [ ] Teste real do botão de login Google do PWA.
 
@@ -135,7 +135,7 @@ Foram auditados 7 itens críticos de segurança:
 - [ ] **Busca de participantes:** Buscar contatos dentro do grupo
 - [ ] **Permissões avançadas:** Configurar quem pode enviar mensagens, editar informações do grupo, etc.
 - [ ] **Histórico para novos membros:** Configurar se novos membros veem mensagens anteriores ou apenas a partir da entrada
-- [ ] **Push de grupo:** Gateway Supabase suportar notificações para conversas com mais de 2 participantes
+- [x] **Push de grupo:** Gateway Supabase suporta notificações para conversas com 2 a 32 participantes, com tolerância a falha parcial e limpeza de tokens inválidos (teste real em dois celulares pendente)
 
 ### Comunicação
 - [ ] **Chamadas de áudio/vídeo:** Implementar integração com WebRTC ou serviço de chamadas

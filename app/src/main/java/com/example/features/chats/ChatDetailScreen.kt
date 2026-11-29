@@ -291,7 +291,7 @@ fun ChatDetailScreen(
                 )
         ) {
             Image(
-                painter = painterResource(id = R.drawable.img_chat_wallpaper_1795737781355),
+                painter = painterResource(id = R.drawable.planodefundo),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier

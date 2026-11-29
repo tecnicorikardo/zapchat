@@ -59,6 +59,8 @@ test("User profile enforces owner-only PII access and partial updates", async ()
       userId: ALICE_UID,
       email: "alice@example.com",
       displayName: "Alice Silva",
+      username: "alice_silva",
+      isDiscoverable: true,
       bio: "Disponível",
       online: true,
       showOnlineStatus: true,
@@ -106,12 +108,13 @@ test("User profile enforces owner-only PII access and partial updates", async ()
   );
 });
 
-test("Directory supports exact get lookup by signed-in user but blocks list scraping", async () => {
+test("Directory is private to owner for get/delete and blocks create/update/list/cross-user get", async () => {
   const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
   const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
   const now = new Date(Date.now() - 2000);
 
-  await assertSucceeds(
+  // Client create on legacy directory is denied
+  await assertFails(
     aliceDb.collection("directory").doc(ALICE_EMAIL_HASH).set({
       userId: ALICE_UID,
       displayName: "Alice Silva",
@@ -124,10 +127,25 @@ test("Directory supports exact get lookup by signed-in user but blocks list scra
     })
   );
 
-  // Bob can look up Alice's directory entry by exact hash
-  await assertSucceeds(bobDb.collection("directory").doc(ALICE_EMAIL_HASH).get());
+  // Seed legacy directory entry with rules disabled
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    await context.firestore().collection("directory").doc(ALICE_EMAIL_HASH).set({
+      userId: ALICE_UID,
+      displayName: "Alice Silva",
+      bio: "Disponível",
+      online: true,
+      showOnlineStatus: true,
+      lastSeenAt: now,
+      createdAt: now,
+      updatedAt: now,
+    });
+  });
 
-  // Bob CANNOT list/scrape all directory entries or overwrite Alice's entry
+  // Owner can read own legacy directory entry; another user cannot
+  await assertSucceeds(aliceDb.collection("directory").doc(ALICE_EMAIL_HASH).get());
+  await assertFails(bobDb.collection("directory").doc(ALICE_EMAIL_HASH).get());
+
+  // List scraping and updates are denied
   await assertFails(bobDb.collection("directory").get());
   await assertFails(
     bobDb.collection("directory").doc(ALICE_EMAIL_HASH).update({
@@ -135,6 +153,9 @@ test("Directory supports exact get lookup by signed-in user but blocks list scra
       updatedAt: new Date(Date.now() - 1000),
     })
   );
+
+  // Owner can delete own legacy directory entry
+  await assertSucceeds(aliceDb.collection("directory").doc(ALICE_EMAIL_HASH).delete());
 });
 
 test("Discoverable usernames can be created, found, and updated without changing creation time", async () => {
