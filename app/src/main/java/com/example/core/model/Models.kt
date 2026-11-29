@@ -3,6 +3,7 @@ package com.example.core.model
 import androidx.annotation.Keep
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.DocumentId
+import com.google.firebase.firestore.Exclude
 import com.google.firebase.firestore.IgnoreExtraProperties
 import com.google.firebase.firestore.PropertyName
 import com.google.firebase.firestore.ServerTimestamp
@@ -126,6 +127,7 @@ data class Conversation(
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
+    @get:Exclude
     val isGroupConversation: Boolean
         get() = isGroup || groupName.isNotBlank() || participantUids.size > 2
 
@@ -174,6 +176,8 @@ data class Message(
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 ) {
+    @get:Exclude
     val resolvedType: MessageType get() = MessageType.fromRaw(messageType)
+    @get:Exclude
     val resolvedStatus: MessageStatus get() = MessageStatus.fromRaw(status)
 }

@@ -1,0 +1,55 @@
+{
+  "project_info": {
+    "project_number": "422833785143",
+    "project_id": "gen-lang-client-0740582324",
+    "storage_bucket": "gen-lang-client-0740582324.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:422833785143:android:ccd562b6ebfc3c8991b2b2",
+        "android_client_info": {
+          "package_name": "com.aistudio.zapchat.mrxkpq"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "422833785143-bl5apmjdcs0nacru7hm6vccfse8nr6rf.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.aistudio.zapchat.mrxkpq",
+            "certificate_hash": "6c9f12864a448a2f2bc3d6af79b6b340b78ad040"
+          }
+        },
+        {
+          "client_id": "422833785143-sq3l1lnc6p8c67s03lpdl9ma3akkk9d4.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.aistudio.zapchat.mrxkpq",
+            "certificate_hash": "932d86dc266529893cf7a0140bd7cbc20cbf438f"
+          }
+        },
+        {
+          "client_id": "422833785143-mgfjegfpm9l8kvmnutl5786fcmh5h0br.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCth5t8h4HuYkFvoNzYQZTxhwjpZzaaFOc"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "422833785143-mgfjegfpm9l8kvmnutl5786fcmh5h0br.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

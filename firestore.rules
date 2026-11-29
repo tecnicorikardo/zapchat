@@ -123,25 +123,44 @@ service cloud.firestore {
           conversationId == data.participantUids[0] + '_' + data.participantUids[1];
     }
 
+    function isLegacyGroup() {
+      return existing().createdBy is string == false || 
+             existing().createdBy == '' ||
+             existing().adminUids is list == false ||
+             existing().adminUids.size() == 0;
+    }
+
     function isSafeVoluntaryGroupExit() {
-      let adminsAreValid = existing().createdBy is string &&
+      // Exige que o UID autenticado seja participante
+      let isParticipant = request.auth.uid in existing().participantUids;
+      let remainingParticipants = existing().participantUids.toSet()
+        .difference([request.auth.uid].toSet());
+      let participantsCorrect = incoming().participantUids.toSet() == remainingParticipants;
+      
+      // Grupo legado: só permite alterar participantUids, participantNames, participantAvatars, unreadCounts, adminUids, updatedAt
+      let legacyAllowedFields = ['participantUids', 'participantNames', 'participantAvatars', 'unreadCounts', 'adminUids', 'updatedAt'];
+      let isLeavingLegacy = isLegacyGroup() &&
+        isParticipant &&
+        participantsCorrect &&
+        incoming().diff(existing()).affectedKeys().hasOnly(legacyAllowedFields);
+      
+      // Grupo moderno: validar transferência de admin
+      let adminsAreValid = existing().createdBy is string && existing().createdBy != '' &&
         existing().adminUids is list && existing().adminUids.size() > 0 &&
         existing().adminUids.toSet().difference(existing().participantUids.toSet()).size() == 0;
       let oldAdmins = existing().adminUids.toSet();
       let remainingAdmins = oldAdmins.difference([request.auth.uid].toSet());
-      let remainingParticipants = existing().participantUids.toSet()
-        .difference([request.auth.uid].toSet());
-      
-      // Allow leaving legacy groups (no createdBy/adminUids) - only remove own UID
-      let isLeavingLegacyGroup = !adminsAreValid &&
-        incoming().participantUids.toSet() == existing().participantUids.toSet().difference([request.auth.uid].toSet()) &&
-        !incoming().diff(existing()).affectedKeys().hasAny(['createdBy', 'groupName', 'groupDescription', 'isGroup']);
-      
-      return isLeavingLegacyGroup || (adminsAreValid && incoming().adminUids.toSet().hasOnly(remainingParticipants) &&
+      let isLeavingModern = adminsAreValid &&
+        isParticipant &&
+        participantsCorrect &&
+        incoming().adminUids.toSet().hasOnly(remainingParticipants) &&
         (remainingAdmins.size() > 0
           ? incoming().adminUids.toSet() == remainingAdmins
           : incoming().adminUids.size() == 1 &&
-            incoming().adminUids[0] in remainingParticipants));
+            incoming().adminUids[0] in remainingParticipants) &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['participantUids', 'participantNames', 'participantAvatars', 'adminUids', 'unreadCounts', 'updatedAt']);
+      
+      return isLeavingLegacy || isLeavingModern;
     }
 
     function isValidMessage(data) {

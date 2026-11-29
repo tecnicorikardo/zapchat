@@ -25,7 +25,6 @@ local.properties
 **/*service-account*.json
 **/*serviceAccount*.json
 /gen-lang-client-0740582324-2aa670a11a35.json
-**/google-services.json
 debug.keystore
 *.jks
 *.keystore

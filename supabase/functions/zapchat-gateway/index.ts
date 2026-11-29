@@ -6,6 +6,7 @@ import {
   jwtVerify,
 } from "npm:jose@5.9.6";
 
+const CLOCK_SKEW_SECONDS = 60;
 const FIREBASE_PROJECT_ID = "gen-lang-client-0740582324";
 const FIRESTORE_DATABASE_ID =
   "ai-studio-android-zapchat-a4f5b7c9-fafa-4c96-a1a5-e0fe14c5f095";
@@ -159,8 +160,8 @@ async function verifyFirebaseIdToken(token: string): Promise<string> {
       typeof payload.sub !== "string" ||
       payload.sub.length === 0 ||
       payload.sub.length > 128 ||
-      typeof payload.iat !== "number" || payload.iat > now ||
-      typeof payload.auth_time !== "number" || payload.auth_time > now
+      typeof payload.iat !== "number" || payload.iat > now + CLOCK_SKEW_SECONDS ||
+      typeof payload.auth_time !== "number" || payload.auth_time > now + CLOCK_SKEW_SECONDS
     ) {
       throw new GatewayError(401, "Firebase token has no user ID");
     }
@@ -458,10 +459,16 @@ async function syncMessageAndNotify(
 
   // Push de grupo será implementado futuramente.
   // Atualmente suporta apenas conversas 1-1 (dois participantes).
+  // Para grupos (3+ participantes), a mensagem é replicada mas push retorna false.
+  if (conversation.participantUids.length !== 2) {
+    // Grupo: não envia push
+    return false;
+  }
+  
   const recipientUid = conversation.participantUids.find(
     (participant) => participant !== uid,
   );
-  if (!recipientUid) return false;
+  if (!recipientUid) return false;  // Fallback: não deveria acontecer após validação acima
   const { data: recipient, error: recipientError } = await admin
     .from("profiles")
     .select("fcm_token")

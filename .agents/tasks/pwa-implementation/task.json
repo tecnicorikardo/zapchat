@@ -1,7 +1,0 @@
-{
-  "task_id": "pwa-implementation",
-  "task_description": "Create full PWA implementation of ZapChat with Firebase Auth, Firestore real-time messaging, FCM web push notifications, and Supabase backend integration",
-  "status": "pending",
-  "feature_order": ["FEAT-001", "FEAT-002", "FEAT-003", "FEAT-004", "FEAT-005"],
-  "blocked_reason": null
-}

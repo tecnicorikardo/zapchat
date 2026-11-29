@@ -794,48 +794,40 @@ class ChatRepository(
                 MessageType.FILE -> "📎 ${mediaName ?: "Arquivo"}"
                 MessageType.TEXT -> cleanContent.take(200)
             }
+            
+            // Use WriteBatch instead of transaction:
+            // - Firestore rules already validate participation
+            // - Avoids read-modify-write conflicts with typing indicator updates
+            // - Uses FieldValue.increment for unreadCounts (atomic)
+            val batch = db.batch()
             val conversationRef = db.collection("conversations").document(convId)
-            db.runTransaction { transaction ->
-                val snapshot = transaction.get(conversationRef)
-                require(snapshot.exists()) { "Conversa não encontrada." }
-                val latestParticipants = (snapshot.get("participantUids") as? List<*>)
-                    ?.filterIsInstance<String>().orEmpty()
-                require(uid in latestParticipants && latestParticipants.size in 2..32) {
-                    "Você não participa mais desta conversa."
-                }
-                val unreadCounts = ((snapshot.get("unreadCounts") as? Map<*, *>)
-                    ?.mapNotNull { (key, value) ->
-                        if (key is String && value is Number) key to value.toLong() else null
-                    }?.toMap() ?: emptyMap()).toMutableMap()
-                latestParticipants.forEach { participantUid ->
-                    unreadCounts[participantUid] = if (participantUid == uid) 0L
-                    else (unreadCounts[participantUid] ?: 0L) + 1L
-                }
-                val updatedAvatars = ((snapshot.get("participantAvatars") as? Map<*, *>)
-                    ?.mapNotNull { (key, value) ->
-                        if (key is String && value is String) key to value else null
-                    }?.toMap() ?: emptyMap()).toMutableMap().apply {
-                    currentProfile.avatarUrl?.takeIf { it.isNotBlank() }?.let { put(uid, it.take(1000)) }
-                }
-                val typingUserIds = (snapshot.get("typingUserIds") as? List<*>)
-                    ?.filterIsInstance<String>().orEmpty().filterNot { it == uid }
-
-                transaction.set(msgRef, msgMap + ("participantUids" to latestParticipants))
-                transaction.update(
-                    conversationRef,
-                    mapOf(
-                        "participantAvatars" to updatedAvatars,
-                        "lastMessage" to preview.take(1000),
-                        "lastMessageType" to messageType.name,
-                        "lastMessageSenderId" to uid,
-                        "lastMessageAt" to FieldValue.serverTimestamp(),
-                        "typingUserIds" to typingUserIds,
-                        "unreadCounts" to unreadCounts,
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                )
-                Unit
-            }.await()
+            
+            // 1. Set the new message
+            batch.set(msgRef, msgMap)
+            
+            // 2. Update conversation: increment unread for others, reset for sender
+            val conversationUpdates = mutableMapOf<String, Any>(
+                "lastMessage" to preview.take(1000),
+                "lastMessageType" to messageType.name,
+                "lastMessageSenderId" to uid,
+                "lastMessageAt" to FieldValue.serverTimestamp(),
+                "typingUserIds" to FieldValue.arrayRemove(uid),
+                "unreadCounts.$uid" to 0L,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+            
+            // 3. Update sender's avatar if available
+            currentProfile.avatarUrl?.takeIf { it.isNotBlank() }?.let {
+                conversationUpdates["participantAvatars.$uid"] = it.take(1000)
+            }
+            
+            // 4. Increment unread for other participants
+            conversation.participantUids.filterNot { it == uid }.forEach { participantUid ->
+                conversationUpdates["unreadCounts.$participantUid"] = FieldValue.increment(1)
+            }
+            
+            batch.update(conversationRef, conversationUpdates)
+            batch.commit().await()
 
             auth.currentUser?.getIdToken(false)?.await()?.token?.let { idToken ->
                 supabaseService.insertMessage(
