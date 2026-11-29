@@ -16,12 +16,19 @@ const firebaseConfig = {
 
 // Add SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY here
 // Extract from Android .env or Supabase dashboard
+// IMPORTANT: Replace these placeholder values with actual Supabase credentials
 // Example:
 // export const SUPABASE_URL = 'https://your-project.supabase.co';
 // export const SUPABASE_PUBLISHABLE_KEY = 'your-anon-key';
 
+// TODO: User must replace these with actual values from Supabase dashboard
 export const SUPABASE_URL = '';
 export const SUPABASE_PUBLISHABLE_KEY = '';
+
+// Flag to check if Supabase is configured
+export const isSupabaseConfigured = () => {
+  return SUPABASE_URL.length > 0 && SUPABASE_PUBLISHABLE_KEY.length > 0;
+};
 
 // Initialize Firebase
 let app;

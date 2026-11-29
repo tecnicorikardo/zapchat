@@ -1,9 +1,11 @@
-import { auth } from './firebase-config.js';
+import { auth, db } from './firebase-config.js';
 import { 
   createUserWithEmailAndPassword, 
   signInWithEmailAndPassword, 
   updateProfile 
 } from 'firebase/auth';
+import { doc, setDoc, getDoc, serverTimestamp } from 'firebase/firestore';
+import { invokeGateway } from './supabase-service.js';
 
 /**
  * Validate email format
@@ -22,6 +24,24 @@ function validateEmail(email) {
  */
 function validatePassword(password) {
   return password && password.length >= 6;
+}
+
+/**
+ * Generate name search tokens from display name
+ * @param {string} displayName - Display name to tokenize
+ * @returns {string[]} Array of tokens (max 4)
+ */
+function generateNameTokens(displayName) {
+  if (!displayName) return [];
+  
+  const tokens = displayName
+    .toLowerCase()
+    .trim()
+    .split(/\s+/)
+    .filter(token => token.length > 0)
+    .filter((token, index, arr) => arr.indexOf(token) === index);
+  
+  return tokens.slice(0, 4);
 }
 
 /**
@@ -258,17 +278,100 @@ export function renderSignup() {
     signupBtn.textContent = 'Carregando...';
     
     try {
-      // Create user with Firebase
+      // Create user with Firebase Auth
       const userCredential = await createUserWithEmailAndPassword(auth, email, password);
+      const user = userCredential.user;
       
-      console.log('[Auth] User created:', userCredential.user.uid);
+      console.log('[Auth] User created:', user.uid);
       
       // Update display name
-      await updateProfile(userCredential.user, {
+      await updateProfile(user, {
         displayName: name
       });
       
       console.log('[Auth] Display name updated to:', name);
+      
+      // Generate username from email (before @)
+      const generatedUsername = email.split('@')[0].toLowerCase().replace(/[^a-z0-9_]/g, '');
+      
+      // Create user profile in Firestore - users collection
+      const userRef = doc(db, 'users', user.uid);
+      await setDoc(userRef, {
+        uid: user.uid,
+        email: user.email,
+        displayName: name,
+        username: generatedUsername,
+        bio: '',
+        avatarUrl: '',
+        isDiscoverable: true,
+        showOnlineStatus: true,
+        online: false,
+        fcmToken: '',
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+        lastSeenAt: serverTimestamp()
+      });
+      
+      console.log('[Auth] User profile created in Firestore');
+      
+      // Create username index entry
+      const usernameRef = doc(db, 'usernames', generatedUsername);
+      const usernameSnap = await getDoc(usernameRef);
+      
+      if (!usernameSnap.exists()) {
+        await setDoc(usernameRef, {
+          userId: user.uid,
+          username: generatedUsername,
+          displayName: name,
+          bio: '',
+          avatarUrl: '',
+          isDiscoverable: true,
+          nameSearchTokens: generateNameTokens(name),
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        });
+        console.log('[Auth] Username index created');
+      } else {
+        // Username collision - append random digits
+        const uniqueUsername = `${generatedUsername}_${Math.floor(Math.random() * 10000)}`;
+        await setDoc(doc(db, 'usernames', uniqueUsername), {
+          userId: user.uid,
+          username: uniqueUsername,
+          displayName: name,
+          bio: '',
+          avatarUrl: '',
+          isDiscoverable: true,
+          nameSearchTokens: generateNameTokens(name),
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp()
+        });
+        // Update user doc with actual username
+        await setDoc(userRef, { username: uniqueUsername }, { merge: true });
+        console.log('[Auth] Username index created with unique name:', uniqueUsername);
+      }
+      
+      // Create presence entry
+      const presenceRef = doc(db, 'presence', user.uid);
+      await setDoc(presenceRef, {
+        uid: user.uid,
+        displayName: name,
+        bio: '',
+        avatarUrl: '',
+        online: false,
+        showOnlineStatus: true,
+        lastSeenAt: serverTimestamp(),
+        updatedAt: serverTimestamp()
+      });
+      
+      console.log('[Auth] Presence entry created');
+      
+      // Try to sync to Supabase (non-blocking)
+      try {
+        await invokeGateway('sync_profile');
+        console.log('[Auth] Profile synced to Supabase');
+      } catch (syncError) {
+        console.warn('[Auth] Supabase sync skipped (non-blocking):', syncError);
+      }
       
       // Redirect to chats (handled by onAuthStateChanged in app.js)
       window.location.hash = '#/chats';

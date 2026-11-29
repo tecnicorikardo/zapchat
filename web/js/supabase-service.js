@@ -9,8 +9,10 @@ import { auth } from './firebase-config.js';
  */
 export async function invokeGateway(action, params) {
   try {
-    if (!SUPABASE_URL || !SUPABASE_PUBLISHABLE_KEY) {
-      throw new Error('Supabase credentials not configured. Add SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY to firebase-config.js');
+    if (!SUPABASE_URL || !SUPABASE_PUBLISHABLE_KEY || SUPABASE_URL.length === 0 || SUPABASE_PUBLISHABLE_KEY.length === 0) {
+      console.warn('[Supabase] Credentials not configured. Gateway calls will be skipped. Add SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY to firebase-config.js');
+      // Return empty success response to avoid blocking app functionality
+      return { success: false, message: 'Supabase not configured' };
     }
 
     // Get Firebase ID token for authentication
@@ -52,8 +54,9 @@ export async function invokeGateway(action, params) {
  */
 export async function uploadToStorage(bucket, path, blob, mimeType) {
   try {
-    if (!SUPABASE_URL || !SUPABASE_PUBLISHABLE_KEY) {
-      throw new Error('Supabase credentials not configured');
+    if (!SUPABASE_URL || !SUPABASE_PUBLISHABLE_KEY || SUPABASE_URL.length === 0 || SUPABASE_PUBLISHABLE_KEY.length === 0) {
+      console.warn('[Supabase] Credentials not configured. Upload skipped.');
+      return { success: false, message: 'Supabase not configured' };
     }
 
     const user = auth.currentUser;
@@ -93,7 +96,7 @@ export async function uploadToStorage(bucket, path, blob, mimeType) {
  */
 export function subscribeRealtimeMessages(conversationId, callback) {
   try {
-    if (!SUPABASE_URL || !SUPABASE_PUBLISHABLE_KEY) {
+    if (!SUPABASE_URL || !SUPABASE_PUBLISHABLE_KEY || SUPABASE_URL.length === 0 || SUPABASE_PUBLISHABLE_KEY.length === 0) {
       console.warn('[Supabase] Realtime not configured, using Firestore only');
       return { unsubscribe: () => {} };
     }
