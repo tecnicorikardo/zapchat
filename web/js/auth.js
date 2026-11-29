@@ -2,10 +2,27 @@ import { auth, db } from './firebase-config.js';
 import { 
   createUserWithEmailAndPassword, 
   signInWithEmailAndPassword, 
-  updateProfile 
+  updateProfile,
+  GoogleAuthProvider,
+  getRedirectResult,
+  signInWithPopup,
+  signInWithRedirect
 } from 'firebase/auth';
 import { doc, setDoc, getDoc, serverTimestamp } from 'firebase/firestore';
 import { invokeGateway } from './supabase-service.js';
+
+let googleRedirectError = '';
+
+/** Complete a Google sign-in started with a browser redirect. */
+export async function completeGoogleRedirectSignIn() {
+  try {
+    const result = await getRedirectResult(auth);
+    if (result?.user) window.location.hash = '#/chats';
+  } catch (error) {
+    console.error('[Auth] Google redirect sign-in error:', error);
+    googleRedirectError = mapAuthError(error.code);
+  }
+}
 
 /**
  * Check if browser is online
@@ -66,7 +83,11 @@ function mapAuthError(errorCode) {
     'auth/weak-password': 'Senha muito fraca. Use pelo menos 6 caracteres',
     'auth/network-request-failed': 'Erro de rede. Verifique sua conexão',
     'auth/too-many-requests': 'Muitas tentativas. Tente novamente mais tarde',
-    'auth/user-disabled': 'Usuário desativado'
+    'auth/user-disabled': 'Usuário desativado',
+    'auth/operation-not-allowed': 'O login com Google não está habilitado no Firebase Authentication.',
+    'auth/unauthorized-domain': 'Este domínio não está autorizado no Firebase Authentication.',
+    'auth/popup-blocked': 'O navegador bloqueou a janela do Google. Tente novamente.',
+    'auth/account-exists-with-different-credential': 'Este email já está cadastrado com outro método de login.'
   };
   
   return errorMessages[errorCode] || 'Erro ao autenticar. Tente novamente.';
@@ -105,6 +126,18 @@ export function renderLogin() {
         <button type="submit" id="login-btn" class="btn btn-primary">
           Entrar
         </button>
+
+        <div class="auth-divider"><span>ou</span></div>
+
+        <button type="button" id="google-login-btn" class="btn btn-google">
+          <svg class="google-icon" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
+            <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/>
+            <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.76 7.18l7.73 6C44.42 38.02 46.98 31.8 46.98 24.55z"/>
+            <path fill="#FBBC05" d="M10.53 28.59a14.4 14.4 0 0 1 0-9.18l-7.98-6.19a23.9 23.9 0 0 0 0 21.56l7.98-6.19z"/>
+            <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.91-5.8l-7.73-6c-2.14 1.45-4.88 2.3-8.18 2.3-6.26 0-11.57-4.22-13.46-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/>
+          </svg>
+          <span>Continuar com Google</span>
+        </button>
         
         <a href="#/signup" class="auth-link">
           Criar uma conta
@@ -118,7 +151,60 @@ export function renderLogin() {
   const emailInput = document.getElementById('login-email');
   const passwordInput = document.getElementById('login-password');
   const loginBtn = document.getElementById('login-btn');
+  const googleLoginBtn = document.getElementById('google-login-btn');
   const errorDiv = document.getElementById('login-error');
+
+  if (googleRedirectError) {
+    errorDiv.textContent = googleRedirectError;
+    errorDiv.style.display = 'block';
+    googleRedirectError = '';
+  }
+
+  googleLoginBtn.addEventListener('click', async () => {
+    errorDiv.textContent = '';
+    errorDiv.style.display = 'none';
+    if (!isOnline()) {
+      errorDiv.textContent = 'Sem conexão. Verifique sua internet e tente novamente.';
+      errorDiv.style.display = 'block';
+      return;
+    }
+
+    googleLoginBtn.disabled = true;
+    loginBtn.disabled = true;
+    googleLoginBtn.classList.add('btn-disabled');
+    const originalText = googleLoginBtn.querySelector('span').textContent;
+    googleLoginBtn.querySelector('span').textContent = 'Conectando ao Google...';
+
+    const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: 'select_account' });
+    const useRedirect = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ||
+      window.matchMedia('(max-width: 767px)').matches;
+
+    try {
+      if (useRedirect) {
+        await signInWithRedirect(auth, provider);
+        return;
+      }
+      await signInWithPopup(auth, provider);
+      window.location.hash = '#/chats';
+    } catch (error) {
+      if (error.code === 'auth/popup-blocked') {
+        try {
+          await signInWithRedirect(auth, provider);
+          return;
+        } catch (redirectError) {
+          error = redirectError;
+        }
+      }
+      console.error('[Auth] Google sign-in error:', error);
+      errorDiv.textContent = mapAuthError(error.code);
+      errorDiv.style.display = 'block';
+      googleLoginBtn.disabled = false;
+      loginBtn.disabled = false;
+      googleLoginBtn.classList.remove('btn-disabled');
+      googleLoginBtn.querySelector('span').textContent = originalText;
+    }
+  });
   
   form.addEventListener('submit', async (e) => {
     e.preventDefault();

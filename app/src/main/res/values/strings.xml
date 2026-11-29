@@ -1,0 +1,16 @@
+<resources>
+    <string name="app_name">ZapChat</string>
+    <string name="tagline_welcome">Mensagens em tempo real rápidas, seguras e conectadas.</string>
+    <string name="nav_chats">Conversas</string>
+    <string name="nav_contacts">Contatos</string>
+    <string name="nav_profile">Perfil</string>
+    <string name="action_sign_in_google">Entrar com Google</string>
+    <string name="action_sign_out">Sair da conta</string>
+    <string name="search_chats_hint">Buscar conversas ou mensagens...</string>
+    <string name="search_contact_hint">Digite o nome, sobrenome ou @usuário</string>
+    <string name="empty_chats_title">Nenhuma conversa ainda</string>
+    <string name="empty_chats_subtitle">Toque no botão abaixo para buscar alguém pelo nome de usuário e começar a conversar.</string>
+    <string name="type_message_hint">Mensagem</string>
+    <string name="notification_channel_name">Mensagens ZapChat</string>
+    <string name="notification_channel_desc">Notificações em tempo real de novas mensagens</string>
+</resources>

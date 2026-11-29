@@ -1,0 +1,55 @@
+{
+  "firestore": [
+    {
+      "database": "ai-studio-android-zapchat-a4f5b7c9-fafa-4c96-a1a5-e0fe14c5f095",
+      "rules": "firestore.rules",
+      "indexes": "firestore.indexes.json"
+    }
+  ],
+  "emulators": {
+    "firestore": {
+      "host": "127.0.0.1",
+      "port": 8085
+    },
+    "ui": {
+      "enabled": false
+    }
+  },
+  "hosting": {
+    "site": "zapchatzap",
+    "public": "web",
+    "ignore": [
+      "firebase.json",
+      "**/.*",
+      "**/node_modules/**"
+    ],
+    "cleanUrls": true,
+    "trailingSlash": false,
+    "rewrites": [
+      {
+        "destination": "/index.html",
+        "source": "**"
+      }
+    ],
+    "headers": [
+      {
+        "headers": [
+          {
+            "value": "no-cache",
+            "key": "Cache-Control"
+          }
+        ],
+        "source": "/service-worker.js"
+      },
+      {
+        "headers": [
+          {
+            "value": "no-cache",
+            "key": "Cache-Control"
+          }
+        ],
+        "source": "/firebase-messaging-sw.js"
+      }
+    ]
+  }
+}

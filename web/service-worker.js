@@ -1,4 +1,4 @@
-const CACHE_NAME = 'zapchat-v1';
+const CACHE_NAME = 'zapchat-v2';
 const APP_SHELL = [
   '/',
   '/index.html',

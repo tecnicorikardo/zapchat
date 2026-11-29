@@ -1,0 +1,323 @@
+const {
+  initializeTestEnvironment,
+  assertFails,
+  assertSucceeds,
+} = require("@firebase/rules-unit-testing");
+const { test, before, after, beforeEach } = require("node:test");
+const fs = require("node:fs");
+
+let testEnv;
+const PROJECT_ID = process.env.GCP_PROJECT || "demo-no-project";
+const ALICE_UID = "alice_uid_123";
+const BOB_UID = "bob_uid_456";
+const EVE_UID = "eve_uid_789";
+const CONV_ID = "alice_uid_123_bob_uid_456";
+const ALICE_EMAIL_HASH = "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2";
+
+const [emulatorHost, emulatorPortStr] = (process.env.FIRESTORE_EMULATOR_HOST || "127.0.0.1:8085").split(":");
+const emulatorPort = parseInt(emulatorPortStr, 10);
+
+before(async () => {
+  const rules = fs.readFileSync("./firestore.rules", "utf8");
+  testEnv = await initializeTestEnvironment({
+    projectId: PROJECT_ID,
+    firestore: {
+      rules,
+      host: emulatorHost,
+      port: emulatorPort,
+    },
+  });
+});
+
+after(async () => {
+  if (testEnv) {
+    await testEnv.cleanup();
+  }
+});
+
+beforeEach(async () => {
+  if (testEnv) {
+    await testEnv.clearFirestore();
+  }
+});
+
+test("Unauthenticated users are denied on users, directory, conversations, and messages", async () => {
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  await assertFails(unauthDb.collection("users").doc(ALICE_UID).get());
+  await assertFails(unauthDb.collection("directory").doc(ALICE_EMAIL_HASH).get());
+  await assertFails(unauthDb.collection("conversations").where("participantUids", "array-contains", ALICE_UID).get());
+  await assertFails(unauthDb.collection("conversations").doc(CONV_ID).collection("messages").get());
+});
+
+test("User profile enforces owner-only PII access and partial updates", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const now = new Date(Date.now() - 2000);
+
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).set({
+      userId: ALICE_UID,
+      email: "alice@example.com",
+      displayName: "Alice Silva",
+      bio: "Disponível",
+      online: true,
+      showOnlineStatus: true,
+      lastSeenAt: now,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Partial profile update succeeds
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      displayName: "Alice M. Silva",
+      bio: "Em reunião",
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // Cross-user PII read & write fails
+  await assertFails(bobDb.collection("users").doc(ALICE_UID).get());
+  await assertFails(bobDb.collection("users").doc(ALICE_UID).update({ bio: "Hacked" }));
+
+  // Immutable email / createdAt tamper fails
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).update({
+      email: "spoofed@example.com",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  // @DocumentId `id` key injection fails
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).set({
+      id: ALICE_UID,
+      userId: ALICE_UID,
+      email: "alice@example.com",
+      displayName: "Alice",
+      bio: "Hi",
+      online: true,
+      showOnlineStatus: true,
+      lastSeenAt: now,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+});
+
+test("Directory supports exact get lookup by signed-in user but blocks list scraping", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const now = new Date(Date.now() - 2000);
+
+  await assertSucceeds(
+    aliceDb.collection("directory").doc(ALICE_EMAIL_HASH).set({
+      userId: ALICE_UID,
+      displayName: "Alice Silva",
+      bio: "Disponível",
+      online: true,
+      showOnlineStatus: true,
+      lastSeenAt: now,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Bob can look up Alice's directory entry by exact hash
+  await assertSucceeds(bobDb.collection("directory").doc(ALICE_EMAIL_HASH).get());
+
+  // Bob CANNOT list/scrape all directory entries or overwrite Alice's entry
+  await assertFails(bobDb.collection("directory").get());
+  await assertFails(
+    bobDb.collection("directory").doc(ALICE_EMAIL_HASH).update({
+      displayName: "Hijacked",
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+});
+
+test("Discoverable usernames can be created, found, and updated without changing creation time", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const now = new Date(Date.now() - 2000);
+  const usernameRef = aliceDb.collection("usernames").doc("alice_123");
+
+  await assertSucceeds(usernameRef.set({
+    userId: ALICE_UID,
+    username: "alice_123",
+    displayName: "Alice Silva",
+    nameSearchTokens: ["al", "ali", "alice", "si", "sil", "silva"],
+    bio: "Disponível",
+    isDiscoverable: true,
+    createdAt: now,
+  }));
+
+  const matches = await assertSucceeds(
+    bobDb.collection("usernames")
+      .where("isDiscoverable", "==", true)
+      .where("nameSearchTokens", "array-contains", "alice")
+      .get()
+  );
+  if (matches.size !== 1) throw new Error("Expected the discoverable user to be searchable");
+
+  await assertSucceeds(usernameRef.set({
+    userId: ALICE_UID,
+    username: "alice_123",
+    displayName: "Alice M. Silva",
+    nameSearchTokens: ["al", "ali", "alice", "m", "si", "sil", "silva"],
+    bio: "Atualizada",
+    isDiscoverable: true,
+  }, { merge: true }));
+
+  const updated = await assertSucceeds(usernameRef.get());
+  if (updated.data().createdAt.toMillis() !== now.getTime()) {
+    throw new Error("Updating a username entry must preserve createdAt");
+  }
+});
+
+test("Private usernames are hidden from other users", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const now = new Date(Date.now() - 2000);
+
+  await assertSucceeds(aliceDb.collection("usernames").doc("alice_123").set({
+    userId: ALICE_UID,
+    username: "alice_123",
+    displayName: "Alice Silva",
+    nameSearchTokens: ["al", "ali", "alice", "si", "sil", "silva"],
+    bio: "Disponível",
+    isDiscoverable: false,
+    createdAt: now,
+  }));
+
+  await assertFails(bobDb.collection("usernames").doc("alice_123").get());
+  const matches = await assertSucceeds(
+    bobDb.collection("usernames")
+      .where("isDiscoverable", "==", true)
+      .where("nameSearchTokens", "array-contains", "alice")
+      .get()
+  );
+  if (!matches.empty) throw new Error("Private username must not appear in search results");
+});
+
+test("Conversations and messages isolate access strictly to participants", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const eveDb = testEnv.authenticatedContext(EVE_UID).firestore();
+  const now = new Date(Date.now() - 5000);
+
+  // A participant can check the deterministic conversation path before it exists.
+  const missingConversation = await assertSucceeds(
+    bobDb.collection("conversations").doc(CONV_ID).get()
+  );
+  if (missingConversation.exists) throw new Error("Conversation should not exist yet");
+
+  await assertSucceeds(
+    aliceDb.collection("conversations").doc(CONV_ID).set({
+      participantUids: [ALICE_UID, BOB_UID],
+      participantNames: { [ALICE_UID]: "Alice", [BOB_UID]: "Bob" },
+      participantAvatars: {},
+      lastMessage: "",
+      lastMessageType: "TEXT",
+      lastMessageSenderId: "",
+      lastMessageAt: now,
+      typingUserIds: [],
+      unreadCounts: { [ALICE_UID]: 0, [BOB_UID]: 0 },
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Participant filtered list query succeeds; unfiltered query fails
+  await assertSucceeds(
+    bobDb.collection("conversations").where("participantUids", "array-contains", BOB_UID).get()
+  );
+  await assertFails(bobDb.collection("conversations").get());
+
+  // Non-participant Eve cannot read conversation doc, run unfiltered list, or query Alice's chats
+  await assertFails(eveDb.collection("conversations").doc(CONV_ID).get());
+  await assertFails(eveDb.collection("conversations").get());
+  await assertFails(
+    eveDb.collection("conversations").where("participantUids", "array-contains", ALICE_UID).get()
+  );
+
+  // Alice sends a message
+  await assertSucceeds(
+    aliceDb.collection("conversations").doc(CONV_ID).collection("messages").doc("msg_1").set({
+      conversationId: CONV_ID,
+      senderId: ALICE_UID,
+      participantUids: [ALICE_UID, BOB_UID],
+      content: "Olá Bob!",
+      messageType: "TEXT",
+      status: "SENT",
+      deleted: false,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+
+  // Bob queries messages with participantUids filter and marks message READ
+  await assertSucceeds(
+    bobDb.collection("conversations").doc(CONV_ID).collection("messages")
+      .where("participantUids", "array-contains", BOB_UID)
+      .get()
+  );
+  await assertSucceeds(
+    bobDb.collection("conversations").doc(CONV_ID).collection("messages").doc("msg_1").update({
+      status: "READ",
+      updatedAt: new Date(Date.now() - 1000),
+    })
+  );
+
+  // Bob CANNOT edit Alice's message content
+  await assertFails(
+    bobDb.collection("conversations").doc(CONV_ID).collection("messages").doc("msg_1").update({
+      content: "Tampered",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+
+  // Eve CANNOT read or inject messages
+  await assertFails(
+    eveDb.collection("conversations").doc(CONV_ID).collection("messages").doc("msg_1").get()
+  );
+  await assertFails(
+    eveDb.collection("conversations").doc(CONV_ID).collection("messages").doc("msg_2").set({
+      conversationId: CONV_ID,
+      senderId: EVE_UID,
+      participantUids: [ALICE_UID, BOB_UID],
+      content: "Intruder",
+      messageType: "TEXT",
+      status: "SENT",
+      deleted: false,
+      createdAt: now,
+      updatedAt: now,
+    })
+  );
+});
+
+test("Users can save a contact only under their own UID and matching contact UID", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const now = new Date(Date.now() - 1000);
+  const contact = {
+    contactUid: BOB_UID,
+    displayName: "Bob Silva",
+    username: "bob_silva",
+    bio: "Disponível",
+    emailHash: BOB_UID,
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  await assertSucceeds(
+    aliceDb.collection("users").doc(ALICE_UID).collection("contacts").doc(BOB_UID).set(contact)
+  );
+  await assertFails(
+    bobDb.collection("users").doc(ALICE_UID).collection("contacts").doc(BOB_UID).set(contact)
+  );
+  await assertFails(
+    aliceDb.collection("users").doc(ALICE_UID).collection("contacts").doc(EVE_UID).set(contact)
+  );
+});

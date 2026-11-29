@@ -1,0 +1,5 @@
+project_id = "zapchat"
+
+[functions.zapchat-gateway]
+# This endpoint validates Firebase ID tokens itself using Google's signing keys.
+verify_jwt = false

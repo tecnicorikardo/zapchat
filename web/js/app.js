@@ -20,6 +20,9 @@ export async function initApp() {
     // Initialize Firebase
     initFirebase();
 
+    // Resolve an in-progress Google sign-in redirect before rendering routes.
+    await authModule.completeGoogleRedirectSignIn();
+
     // Register Service Worker
     await registerServiceWorker();
 
