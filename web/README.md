@@ -49,6 +49,24 @@ Firebase configuration is already set in `/js/firebase-config.js`. The following
 
 **Note:** The app will work without Supabase but with limited functionality (no server-side message processing, no push notifications to other users).
 
+### 4. Firestore Indexes Setup (REQUIRED)
+**The queries in this app require composite Firestore indexes:**
+
+1. Go to [Firebase Console](https://console.firebase.google.com/)
+2. Select project: `gen-lang-client-0740582324`
+3. Navigate to: **Firestore Database** > **Indexes** tab
+4. Click **Import Indexes**
+5. Upload the file: `/web/firestore.indexes.json`
+6. Wait for indexes to build (5-15 minutes)
+
+**OR manually create these indexes:**
+- `conversations`: `participantUids` (array-contains) + `lastMessageAt` (desc)
+- `messages`: `participantUids` (array-contains) + `createdAt` (asc)
+- `usernames`: `isDiscoverable` (==) + `nameSearchTokens` (array-contains)
+- `contacts`: `displayName` (asc)
+
+**Without indexes**, queries will fail with error: "The query requires an index."
+
 ## Running the PWA
 
 ### Option 1: Python HTTP Server (Recommended)
