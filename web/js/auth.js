@@ -8,6 +8,14 @@ import { doc, setDoc, getDoc, serverTimestamp } from 'firebase/firestore';
 import { invokeGateway } from './supabase-service.js';
 
 /**
+ * Check if browser is online
+ * @returns {boolean} True if online
+ */
+function isOnline() {
+  return navigator.onLine;
+}
+
+/**
  * Validate email format
  * @param {string} email - Email to validate
  * @returns {boolean} True if valid
@@ -147,6 +155,16 @@ export function renderLogin() {
     const originalText = loginBtn.textContent;
     loginBtn.textContent = 'Carregando...';
     
+    // Check online status
+    if (!isOnline()) {
+      errorDiv.textContent = 'Sem conexão. Verifique sua internet e tente novamente.';
+      errorDiv.style.display = 'block';
+      loginBtn.disabled = false;
+      loginBtn.classList.remove('btn-disabled');
+      loginBtn.textContent = originalText;
+      return;
+    }
+    
     try {
       // Sign in with Firebase
       await signInWithEmailAndPassword(auth, email, password);
@@ -277,6 +295,16 @@ export function renderSignup() {
     const originalText = signupBtn.textContent;
     signupBtn.textContent = 'Carregando...';
     
+    // Check online status
+    if (!isOnline()) {
+      errorDiv.textContent = 'Sem conexão. Verifique sua internet e tente novamente.';
+      errorDiv.style.display = 'block';
+      signupBtn.disabled = false;
+      signupBtn.classList.remove('btn-disabled');
+      signupBtn.textContent = originalText;
+      return;
+    }
+    
     try {
       // Create user with Firebase Auth
       const userCredential = await createUserWithEmailAndPassword(auth, email, password);
@@ -314,51 +342,53 @@ export function renderSignup() {
       
       console.log('[Auth] User profile created in Firestore');
       
-      // Create username index entry
-      const usernameRef = doc(db, 'usernames', generatedUsername);
-      const usernameSnap = await getDoc(usernameRef);
-      
+      // Create username index entry with sequential collision handling
       let finalUsername = generatedUsername;
       let finalNameTokens = generateNameTokens(name);
+      let usernameAvailable = false;
+      let suffix = 0;
       
-      if (!usernameSnap.exists()) {
-        // Username available - create index
-        await setDoc(usernameRef, {
-          userId: user.uid,
-          username: generatedUsername,
-          displayName: name,
-          bio: '',
-          avatarUrl: '',
-          isDiscoverable: true,
-          nameSearchTokens: finalNameTokens,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp()
-        });
-        console.log('[Auth] Username index created');
-      } else {
-        // Username collision - append random digits
-        finalUsername = `${generatedUsername}_${Math.floor(Math.random() * 10000)}`;
+      // Try base username first, then sequential suffixes
+      while (!usernameAvailable && suffix < 100) {
+        const testUsername = suffix === 0 ? generatedUsername : `${generatedUsername}_${suffix}`;
+        const testUsernameRef = doc(db, 'usernames', testUsername);
+        const testUsernameSnap = await getDoc(testUsernameRef);
         
-        // Create index with new username - regenerate tokens for consistency
-        await setDoc(doc(db, 'usernames', finalUsername), {
-          userId: user.uid,
-          username: finalUsername,
-          displayName: name,
-          bio: '',
-          avatarUrl: '',
-          isDiscoverable: true,
-          nameSearchTokens: finalNameTokens,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp()
-        });
-        
-        // Update user doc with actual username
+        if (!testUsernameSnap.exists()) {
+          // Username available
+          finalUsername = testUsername;
+          usernameAvailable = true;
+          
+          await setDoc(testUsernameRef, {
+            userId: user.uid,
+            username: finalUsername,
+            displayName: name,
+            bio: '',
+            avatarUrl: '',
+            isDiscoverable: true,
+            nameSearchTokens: finalNameTokens,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp()
+          });
+          
+          console.log('[Auth] Username index created:', finalUsername);
+        } else {
+          // Try next suffix
+          suffix++;
+        }
+      }
+      
+      if (!usernameAvailable) {
+        throw new Error('Não foi possível gerar um nome de usuário único. Tente outro email.');
+      }
+      
+      // Update user doc with final username if it has suffix
+      if (suffix > 0) {
         await updateDoc(userRef, { 
           username: finalUsername,
           updatedAt: serverTimestamp()
         });
-        
-        console.log('[Auth] Username index created with unique name:', finalUsername);
+        console.log('[Auth] User doc updated with username:', finalUsername);
       }
       
       // Create presence entry

@@ -173,13 +173,42 @@ export function registerForegroundMessageHandler() {
   }
   
   try {
-    onMessage(messaging, (payload) => {
+    onMessage(messaging, async (payload) => {
       console.log('[Notifications] Foreground message received:', payload);
       
       const { senderName, messagePreview, conversationId } = payload.data || {};
       
       if (senderName && messagePreview) {
         showBrowserNotification(senderName, messagePreview, conversationId);
+        
+        // Update unread count in Firestore
+        if (conversationId) {
+          try {
+            const currentUser = auth.currentUser;
+            if (currentUser) {
+              const { doc, getDoc, updateDoc } = await import('firebase/firestore');
+              const conversationRef = doc(db, 'conversations', conversationId);
+              const conversationSnap = await getDoc(conversationRef);
+              
+              if (conversationSnap.exists()) {
+                const conversation = conversationSnap.data();
+                const currentUnread = conversation.unreadCounts?.[currentUser.uid] || 0;
+                
+                // Increment unread count
+                const updatedUnreads = { ...conversation.unreadCounts };
+                updatedUnreads[currentUser.uid] = currentUnread + 1;
+                
+                await updateDoc(conversationRef, {
+                  unreadCounts: updatedUnreads
+                });
+                
+                console.log('[Notifications] Unread count updated for conversation:', conversationId);
+              }
+            }
+          } catch (error) {
+            console.error('[Notifications] Error updating unread count:', error);
+          }
+        }
       }
     });
     

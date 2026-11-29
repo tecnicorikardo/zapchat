@@ -2,6 +2,32 @@ import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from './firebase-config.js';
 import { auth } from './firebase-config.js';
 
 /**
+ * Get Firebase ID token with refresh retry logic
+ * @param {object} user - Firebase user object
+ * @param {number} maxRetries - Maximum retry attempts (default: 2)
+ * @returns {Promise<string>} ID token
+ */
+async function getIdTokenWithRetry(user, maxRetries = 2) {
+  for (let attempt = 1; attempt <= maxRetries; attempt++) {
+    try {
+      // Force refresh on retry attempts
+      const forceRefresh = attempt > 1;
+      const idToken = await user.getIdToken(forceRefresh);
+      return idToken;
+    } catch (error) {
+      console.error(`[Supabase] Token fetch attempt ${attempt} failed:`, error);
+      
+      if (attempt === maxRetries) {
+        throw new Error('Failed to get authentication token. Please sign in again.');
+      }
+      
+      // Wait briefly before retry
+      await new Promise(resolve => setTimeout(resolve, 500 * attempt));
+    }
+  }
+}
+
+/**
  * Invoke Supabase Edge Function (zapchat-gateway)
  * @param {string} action - Action name (e.g., 'send_message')
  * @param {object} params - Action parameters
@@ -15,12 +41,12 @@ export async function invokeGateway(action, params) {
       return { success: false, message: 'Supabase not configured' };
     }
 
-    // Get Firebase ID token for authentication
+    // Get Firebase ID token for authentication with retry
     const user = auth.currentUser;
     if (!user) {
       throw new Error('User not authenticated');
     }
-    const idToken = await user.getIdToken();
+    const idToken = await getIdTokenWithRetry(user);
 
     const response = await fetch(`${SUPABASE_URL}/functions/v1/zapchat-gateway`, {
       method: 'POST',
@@ -63,7 +89,7 @@ export async function uploadToStorage(bucket, path, blob, mimeType) {
     if (!user) {
       throw new Error('User not authenticated');
     }
-    const idToken = await user.getIdToken();
+    const idToken = await getIdTokenWithRetry(user);
 
     const response = await fetch(`${SUPABASE_URL}/storage/v1/object/${bucket}/${path}`, {
       method: 'POST',
