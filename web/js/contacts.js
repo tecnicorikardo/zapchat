@@ -229,12 +229,17 @@ export function renderContacts() {
     },
     (error) => {
       console.error('[Contacts] Error loading saved contacts:', error);
-      savedContactsList.innerHTML = `
-        <div class="error-state">
-          <p>Erro ao carregar contatos</p>
-          <p style="font-size: 14px; margin-top: 8px;">${error.message}</p>
-        </div>
-      `;
+      savedContactsList.textContent = '';
+      const box = document.createElement('div');
+      box.className = 'error-state';
+      const title = document.createElement('p');
+      title.textContent = 'Erro ao carregar contatos';
+      const detail = document.createElement('p');
+      detail.style.cssText = 'font-size: 14px; margin-top: 8px;';
+      detail.textContent = error.message || '';
+      box.appendChild(title);
+      box.appendChild(detail);
+      savedContactsList.appendChild(box);
     }
   );
   
@@ -382,12 +387,17 @@ async function searchUsers(query) {
     
   } catch (error) {
     console.error('[Contacts] Search error:', error);
-    searchResults.innerHTML = `
-      <div class="error-state">
-        <p>Erro ao buscar usuários</p>
-        <p style="font-size: 14px; margin-top: 8px;">${error.message}</p>
-      </div>
-    `;
+    searchResults.textContent = '';
+    const box = document.createElement('div');
+    box.className = 'error-state';
+    const title = document.createElement('p');
+    title.textContent = 'Erro ao buscar usuários';
+    const detail = document.createElement('p');
+    detail.style.cssText = 'font-size: 14px; margin-top: 8px;';
+    detail.textContent = error.message || '';
+    box.appendChild(title);
+    box.appendChild(detail);
+    searchResults.appendChild(box);
   }
 }
 

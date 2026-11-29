@@ -873,12 +873,9 @@ class ChatRepository(
             }
 
             if (conversation.unreadCountFor(uid) > 0) {
-                val updatedUnreads = conversation.unreadCounts.toMutableMap().apply {
-                    put(uid, 0L)
-                }
                 db.collection("conversations").document(convId).update(
                     mapOf(
-                        "unreadCounts" to updatedUnreads,
+                        "unreadCounts.$uid" to 0L,
                         "updatedAt" to FieldValue.serverTimestamp()
                     )
                 ).await()

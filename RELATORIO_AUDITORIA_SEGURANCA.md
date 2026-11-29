@@ -284,7 +284,7 @@ firebase deploy --only firestore:rules --project gen-lang-client-0740582324
 #### b) Executar testes de regras (com JDK 21):
 ```powershell
 # Windows PowerShell
-$env:JAVA_HOME="C:\Program Files\Java\jdk-21"  # Ajuste o caminho
+$env:JAVA_HOME="C:\Program Files\Eclipse Adoptium\jdk-21.0.13.10002-hotspot"  # Ajuste o caminho se necessário
 $env:PATH="$env:JAVA_HOME\bin;$env:PATH"
 npm install @firebase/rules-unit-testing firebase
 firebase emulators:exec --only firestore "node --test firestore.test.js"

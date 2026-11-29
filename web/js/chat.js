@@ -28,6 +28,32 @@ let activeListeners = [];
  * @param {string} uid2 - Second user ID
  * @returns {string} Conversation ID
  */
+function isGroupConversation(conversation) {
+  return Boolean(
+    conversation?.isGroup ||
+    (typeof conversation?.groupName === 'string' && conversation.groupName.trim().length > 0) ||
+    (Array.isArray(conversation?.participantUids) && conversation.participantUids.length > 2)
+  );
+}
+
+function renderErrorBox(container, headingText, detailText, extraStyle = '') {
+  container.textContent = '';
+  const wrapper = document.createElement('div');
+  wrapper.className = 'error-state';
+  if (extraStyle) wrapper.style.cssText = extraStyle;
+
+  const heading = document.createElement('p');
+  heading.textContent = headingText;
+
+  const detail = document.createElement('p');
+  detail.style.cssText = 'font-size: 14px; margin-top: 8px;';
+  detail.textContent = detailText || '';
+
+  wrapper.appendChild(heading);
+  wrapper.appendChild(detail);
+  container.appendChild(wrapper);
+}
+
 export function generateConversationId(uid1, uid2) {
   const sorted = [uid1.trim(), uid2.trim()].sort();
   return `${sorted[0]}_${sorted[1]}`;
@@ -209,10 +235,14 @@ export function renderChatList() {
         const conversation = docSnap.data();
         const conversationId = docSnap.id;
         
-        // Get other participant info
-        const otherUid = conversation.participantUids.find(uid => uid !== currentUser.uid) || '';
-        const otherName = conversation.participantNames?.[otherUid] || 'Contato ZapChat';
-        const otherAvatar = conversation.participantAvatars?.[otherUid];
+        const isGroup = isGroupConversation(conversation);
+        const otherUid = isGroup
+          ? ''
+          : (conversation.participantUids?.find(uid => uid !== currentUser.uid) || '');
+        const displayName = isGroup
+          ? (conversation.groupName?.trim() || 'Grupo ZapChat')
+          : (conversation.participantNames?.[otherUid] || 'Contato ZapChat');
+        const otherAvatar = isGroup ? null : conversation.participantAvatars?.[otherUid];
         const unreadCount = conversation.unreadCounts?.[currentUser.uid] || 0;
         
         // Format last message preview
@@ -226,7 +256,7 @@ export function renderChatList() {
         }
         
         const timestamp = formatTimestamp(conversation.lastMessageAt);
-        const initials = getInitials(otherName);
+        const initials = getInitials(displayName);
         
         // Create conversation item - using DOM methods to prevent XSS
         const item = document.createElement('div');
@@ -239,7 +269,7 @@ export function renderChatList() {
         if (otherAvatar && (otherAvatar.startsWith('http://') || otherAvatar.startsWith('https://'))) {
           const avatarImg = document.createElement('img');
           avatarImg.setAttribute('src', otherAvatar);
-          avatarImg.setAttribute('alt', otherName);
+          avatarImg.setAttribute('alt', displayName);
           avatarImg.style.cssText = 'width: 100%; height: 100%; border-radius: 50%; object-fit: cover;';
           avatarDiv.appendChild(avatarImg);
         } else {
@@ -256,7 +286,7 @@ export function renderChatList() {
         
         const nameSpan = document.createElement('span');
         nameSpan.className = 'chat-name';
-        nameSpan.textContent = otherName;
+        nameSpan.textContent = displayName;
         
         const timeSpan = document.createElement('span');
         timeSpan.className = 'chat-time';
@@ -299,12 +329,12 @@ export function renderChatList() {
     (error) => {
       console.error('[Chat] Error loading conversations:', error);
       const chatList = document.getElementById('chat-list');
-      chatList.innerHTML = `
-        <div class="error-state" style="padding: 32px; text-align: center; color: #c53030;">
-          <p>Erro ao carregar conversas</p>
-          <p style="font-size: 14px; margin-top: 8px;">${error.message}</p>
-        </div>
-      `;
+      renderErrorBox(
+        chatList,
+        'Erro ao carregar conversas',
+        error.message,
+        'padding: 32px; text-align: center; color: #c53030;'
+      );
     }
   );
   
@@ -387,19 +417,34 @@ export function renderChatDetail(conversationId) {
       }
       
       const conversation = docSnap.data();
-      const otherUid = conversation.participantUids.find(uid => uid !== currentUser.uid) || '';
-      const otherName = conversation.participantNames?.[otherUid] || 'Contato ZapChat';
+      const isGroup = isGroupConversation(conversation);
+      const otherUid = isGroup
+        ? ''
+        : (conversation.participantUids?.find(uid => uid !== currentUser.uid) || '');
+      const displayName = isGroup
+        ? (conversation.groupName?.trim() || 'Grupo ZapChat')
+        : (conversation.participantNames?.[otherUid] || 'Contato ZapChat');
       
       // Update header
-      document.getElementById('chat-other-name').textContent = otherName;
-      
-      // Update typing indicator
+      document.getElementById('chat-other-name').textContent = displayName;
+      const statusEl = document.getElementById('chat-online-status');
+      const inputEl = document.getElementById('message-input');
+      const sendBtnEl = document.getElementById('send-btn');
       const typingIndicator = document.getElementById('typing-indicator');
-      const isOtherTyping = conversation.typingUserIds?.includes(otherUid);
-      if (isOtherTyping) {
-        typingIndicator.style.display = 'block';
-      } else {
+
+      if (isGroup) {
+        statusEl.textContent = 'Grupos ainda não são suportados no PWA';
+        inputEl.disabled = true;
+        inputEl.placeholder = 'Grupos ainda não são suportados no PWA';
+        sendBtnEl.disabled = true;
         typingIndicator.style.display = 'none';
+      } else {
+        statusEl.textContent = '';
+        inputEl.disabled = false;
+        inputEl.placeholder = 'Mensagem';
+        sendBtnEl.disabled = false;
+        const isOtherTyping = conversation.typingUserIds?.includes(otherUid);
+        typingIndicator.style.display = isOtherTyping ? 'block' : 'none';
       }
     },
     (error) => {
@@ -598,6 +643,9 @@ export async function sendTextMessage(conversationId, content) {
     }
     
     const conversation = conversationSnap.data();
+    if (isGroupConversation(conversation)) {
+      throw new Error('Grupos ainda não são suportados no PWA');
+    }
     const participantUids = conversation.participantUids || [];
     
     if (participantUids.length !== 2) {
@@ -625,8 +673,7 @@ export async function sendTextMessage(conversationId, content) {
     
     console.log('[Chat] Message created:', messageDoc.id);
     
-    // Update conversation doc
-    const currentOtherUnread = conversation.unreadCounts?.[otherUid] || 0;
+    // Update conversation doc without overwriting the unreadCounts map
     const preview = trimmedContent.substring(0, 200);
     
     await updateDoc(conversationRef, {
@@ -634,10 +681,8 @@ export async function sendTextMessage(conversationId, content) {
       lastMessageType: 'TEXT',
       lastMessageSenderId: currentUser.uid,
       lastMessageAt: serverTimestamp(),
-      unreadCounts: {
-        [currentUser.uid]: 0,
-        [otherUid]: currentOtherUnread + 1
-      },
+      [`unreadCounts.${currentUser.uid}`]: 0,
+      [`unreadCounts.${otherUid}`]: increment(1),
       typingUserIds: arrayRemove(currentUser.uid),
       updatedAt: serverTimestamp()
     });
@@ -687,6 +732,9 @@ export async function markConversationRead(conversationId) {
     }
     
     const conversation = conversationSnap.data();
+    if (isGroupConversation(conversation)) {
+      return;
+    }
     const currentUnread = conversation.unreadCounts?.[currentUser.uid] || 0;
     
     // Query unread messages (messages sent by other user, not READ)
@@ -715,13 +763,10 @@ export async function markConversationRead(conversationId) {
     
     await Promise.all(updatePromises);
     
-    // Reset unread count for current user if > 0
+    // Reset unread count for current user if > 0 without overwriting the map
     if (currentUnread > 0) {
-      const updatedUnreads = { ...conversation.unreadCounts };
-      updatedUnreads[currentUser.uid] = 0;
-      
       await updateDoc(conversationRef, {
-        unreadCounts: updatedUnreads,
+        [`unreadCounts.${currentUser.uid}`]: 0,
         updatedAt: serverTimestamp()
       });
     }

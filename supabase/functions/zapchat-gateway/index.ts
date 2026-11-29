@@ -166,7 +166,21 @@ async function verifyFirebaseIdToken(token: string): Promise<string> {
       throw new GatewayError(401, "Firebase token has no user ID");
     }
     return payload.sub;
-  } catch {
+  } catch (error) {
+    if (error instanceof GatewayError) throw error;
+    const code = isObject(error) && typeof error.code === "string" ? error.code : "";
+    const msg = errorMessage(error);
+    if (
+      error instanceof TypeError ||
+      code === "ERR_JWKS_TIMEOUT" ||
+      code === "ERR_JWKS_INVALID" ||
+      msg.includes("JWKS") ||
+      msg.includes("fetch") ||
+      msg.includes("network") ||
+      msg.includes("timeout")
+    ) {
+      throw new GatewayError(503, "Firebase key service is temporarily unavailable");
+    }
     throw new GatewayError(401, "Firebase sign-in token is invalid or expired");
   }
 }
@@ -261,19 +275,16 @@ async function syncOwnProfile(
   firebaseIdToken: string,
 ): Promise<void> {
   const document = await readFirestoreDocument(["users", uid], firebaseIdToken);
-  const email = firestoreString(document, "email", `${uid}@zapchat.local`);
+  const email = firestoreString(document, "email") || `${uid}@zapchat.local`;
   const profile = {
     id: uid,
     email,
-    display_name: firestoreString(
-      document,
-      "displayName",
-      "Usuário ZapChat",
+    display_name: (
+      firestoreString(document, "displayName") || "Usuário ZapChat"
     ).slice(0, 80),
-    bio: firestoreString(document, "bio", "Disponível no ZapChat").slice(
-      0,
-      200,
-    ),
+    bio: (
+      firestoreString(document, "bio") || "Disponível no ZapChat"
+    ).slice(0, 200),
     avatar_url: nullableString(firestoreString(document, "avatarUrl")),
     is_online: firestoreBoolean(document, "online"),
     show_online_status: firestoreBoolean(document, "showOnlineStatus", true),
@@ -690,11 +701,24 @@ async function sendFcmPush(
   );
   if (!response.ok) {
     const errorBody = await response.json().catch(() => ({}));
+    const details = Array.isArray(errorBody?.error?.details)
+      ? errorBody.error.details
+      : [];
     const errorCode =
-      errorBody?.error?.details?.[0]?.errorCode ||
+      details[0]?.errorCode ||
       errorBody?.error?.status ||
       `HTTP_${response.status}`;
-    throw new Error(`FCM_SEND_FAILED:${errorCode}`);
+    const hasTokenViolation = details.some(
+      (detail: unknown) =>
+        isObject(detail) &&
+        Array.isArray(detail.fieldViolations) &&
+        detail.fieldViolations.some(
+          (violation: unknown) =>
+            isObject(violation) && violation.field === "message.token",
+        ),
+    );
+    const suffix = hasTokenViolation ? ":message.token" : "";
+    throw new Error(`FCM_SEND_FAILED:${errorCode}${suffix}`);
   }
 }
 
@@ -808,9 +832,10 @@ function isObject(value: unknown): value is JsonMap {
 
 function isStaleFcmToken(error: unknown): boolean {
   if (!(error instanceof Error)) return false;
+  if (error.message.includes("UNREGISTERED")) return true;
   return (
-    error.message.includes("UNREGISTERED") ||
-    error.message.includes("INVALID_ARGUMENT")
+    error.message.includes("INVALID_ARGUMENT") &&
+    error.message.includes("message.token")
   );
 }
 

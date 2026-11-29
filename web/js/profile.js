@@ -419,11 +419,17 @@ async function loadAndRenderProfileForm() {
   } catch (error) {
     console.error('[Profile] Error loading profile:', error);
     const formContainer = document.querySelector('.profile-form');
-    formContainer.innerHTML = `
-      <div class="error-state" style="padding: 32px; text-align: center; color: #c53030;">
-        <p>Erro ao carregar perfil</p>
-        <p style="font-size: 14px; margin-top: 8px;">${error.message}</p>
-      </div>
-    `;
+    formContainer.textContent = '';
+    const box = document.createElement('div');
+    box.className = 'error-state';
+    box.style.cssText = 'padding: 32px; text-align: center; color: #c53030;';
+    const title = document.createElement('p');
+    title.textContent = 'Erro ao carregar perfil';
+    const detail = document.createElement('p');
+    detail.style.cssText = 'font-size: 14px; margin-top: 8px;';
+    detail.textContent = error.message || '';
+    box.appendChild(title);
+    box.appendChild(detail);
+    formContainer.appendChild(box);
   }
 }

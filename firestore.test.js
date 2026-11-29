@@ -773,3 +773,141 @@ test("Grupo moderno: último admin deve transferir antes de sair", async () => {
   }));
 });
 
+test("Grupo legado SEM createdBy e adminUids ausentes: saída legítima OK e abusos FALHAM", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const outsiderDb = testEnv.authenticatedContext("outsider_uid_999").firestore();
+  const groupId = "legacy_missing_admin_fields_1";
+
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    await context.firestore().collection("conversations").doc(groupId).set({
+      participantUids: [ALICE_UID, BOB_UID, EVE_UID],
+      participantNames: { [ALICE_UID]: "Alice", [BOB_UID]: "Bob", [EVE_UID]: "Eve" },
+      participantAvatars: {},
+      unreadCounts: { [ALICE_UID]: 0, [BOB_UID]: 1, [EVE_UID]: 1 },
+      isGroup: true,
+      groupName: "Legado Sem Metadados",
+      lastMessage: "msg",
+      lastMessageType: "TEXT",
+      lastMessageSenderId: ALICE_UID,
+      lastMessageAt: new Date(Date.now() - 2000),
+      typingUserIds: [],
+      createdAt: new Date(Date.now() - 10000),
+      updatedAt: new Date(Date.now() - 2000),
+    });
+  });
+
+  // Sair alterando adminUids falha
+  await assertFails(aliceDb.collection("conversations").doc(groupId).update({
+    participantUids: [BOB_UID, EVE_UID],
+    participantNames: { [BOB_UID]: "Bob", [EVE_UID]: "Eve" },
+    participantAvatars: {},
+    unreadCounts: { [BOB_UID]: 1, [EVE_UID]: 1 },
+    adminUids: [BOB_UID],
+    updatedAt: new Date(Date.now() - 1500),
+  }));
+
+  // Sair alterando groupName falha
+  await assertFails(aliceDb.collection("conversations").doc(groupId).update({
+    participantUids: [BOB_UID, EVE_UID],
+    participantNames: { [BOB_UID]: "Bob", [EVE_UID]: "Eve" },
+    participantAvatars: {},
+    unreadCounts: { [BOB_UID]: 1, [EVE_UID]: 1 },
+    groupName: "Renomeado",
+    updatedAt: new Date(Date.now() - 1400),
+  }));
+
+  // Remover outro participante falha
+  await assertFails(bobDb.collection("conversations").doc(groupId).update({
+    participantUids: [ALICE_UID, BOB_UID],
+    participantNames: { [ALICE_UID]: "Alice", [BOB_UID]: "Bob" },
+    participantAvatars: {},
+    unreadCounts: { [ALICE_UID]: 0, [BOB_UID]: 1 },
+    updatedAt: new Date(Date.now() - 1300),
+  }));
+
+  // Não participante falha
+  await assertFails(outsiderDb.collection("conversations").doc(groupId).update({
+    participantUids: [ALICE_UID, BOB_UID, EVE_UID],
+    participantNames: { [ALICE_UID]: "Alice", [BOB_UID]: "Bob", [EVE_UID]: "Eve" },
+    participantAvatars: {},
+    unreadCounts: { [ALICE_UID]: 0, [BOB_UID]: 1, [EVE_UID]: 1 },
+    updatedAt: new Date(Date.now() - 1200),
+  }));
+
+  // Saída legítima OK
+  await assertSucceeds(aliceDb.collection("conversations").doc(groupId).update({
+    participantUids: [BOB_UID, EVE_UID],
+    participantNames: { [BOB_UID]: "Bob", [EVE_UID]: "Eve" },
+    participantAvatars: {},
+    unreadCounts: { [BOB_UID]: 1, [EVE_UID]: 1 },
+    updatedAt: new Date(Date.now() - 1000),
+  }));
+});
+
+test("Grupo legado SEM isGroup com groupName: saída legítima OK e abusos FALHAM", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const outsiderDb = testEnv.authenticatedContext("outsider_uid_999").firestore();
+  const groupId = "legacy_without_isgroup_1";
+
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    await context.firestore().collection("conversations").doc(groupId).set({
+      participantUids: [ALICE_UID, BOB_UID, EVE_UID],
+      participantNames: { [ALICE_UID]: "Alice", [BOB_UID]: "Bob", [EVE_UID]: "Eve" },
+      participantAvatars: {},
+      unreadCounts: { [ALICE_UID]: 0, [BOB_UID]: 1, [EVE_UID]: 1 },
+      groupName: "Legado Sem isGroup",
+      lastMessage: "msg",
+      lastMessageType: "TEXT",
+      lastMessageSenderId: ALICE_UID,
+      lastMessageAt: new Date(Date.now() - 2000),
+      typingUserIds: [],
+      createdAt: new Date(Date.now() - 10000),
+      updatedAt: new Date(Date.now() - 2000),
+    });
+  });
+
+  await assertFails(aliceDb.collection("conversations").doc(groupId).update({
+    participantUids: [BOB_UID, EVE_UID],
+    participantNames: { [BOB_UID]: "Bob", [EVE_UID]: "Eve" },
+    participantAvatars: {},
+    unreadCounts: { [BOB_UID]: 1, [EVE_UID]: 1 },
+    adminUids: [BOB_UID],
+    updatedAt: new Date(Date.now() - 1500),
+  }));
+
+  await assertFails(aliceDb.collection("conversations").doc(groupId).update({
+    participantUids: [BOB_UID, EVE_UID],
+    participantNames: { [BOB_UID]: "Bob", [EVE_UID]: "Eve" },
+    participantAvatars: {},
+    unreadCounts: { [BOB_UID]: 1, [EVE_UID]: 1 },
+    groupName: "Renomeado",
+    updatedAt: new Date(Date.now() - 1400),
+  }));
+
+  await assertFails(bobDb.collection("conversations").doc(groupId).update({
+    participantUids: [ALICE_UID, BOB_UID],
+    participantNames: { [ALICE_UID]: "Alice", [BOB_UID]: "Bob" },
+    participantAvatars: {},
+    unreadCounts: { [ALICE_UID]: 0, [BOB_UID]: 1 },
+    updatedAt: new Date(Date.now() - 1300),
+  }));
+
+  await assertFails(outsiderDb.collection("conversations").doc(groupId).update({
+    participantUids: [ALICE_UID, BOB_UID, EVE_UID],
+    participantNames: { [ALICE_UID]: "Alice", [BOB_UID]: "Bob", [EVE_UID]: "Eve" },
+    participantAvatars: {},
+    unreadCounts: { [ALICE_UID]: 0, [BOB_UID]: 1, [EVE_UID]: 1 },
+    updatedAt: new Date(Date.now() - 1200),
+  }));
+
+  await assertSucceeds(aliceDb.collection("conversations").doc(groupId).update({
+    participantUids: [BOB_UID, EVE_UID],
+    participantNames: { [BOB_UID]: "Bob", [EVE_UID]: "Eve" },
+    participantAvatars: {},
+    unreadCounts: { [BOB_UID]: 1, [EVE_UID]: 1 },
+    updatedAt: new Date(Date.now() - 1000),
+  }));
+});
+

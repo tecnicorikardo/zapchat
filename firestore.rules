@@ -124,10 +124,8 @@ service cloud.firestore {
     }
 
     function isLegacyGroup() {
-      return existing().createdBy is string == false || 
-             existing().createdBy == '' ||
-             existing().adminUids is list == false ||
-             existing().adminUids.size() == 0;
+      return existing().get('createdBy', '') == '' ||
+             existing().get('adminUids', []).size() == 0;
     }
 
     function isSafeVoluntaryGroupExit() {
@@ -147,10 +145,11 @@ service cloud.firestore {
         incoming().diff(existing()).affectedKeys().hasOnly(legacyAllowedFields);
       
       // Grupo moderno: validar transferência de admin
-      let adminsAreValid = existing().createdBy is string && existing().createdBy != '' &&
-        existing().adminUids is list && existing().adminUids.size() > 0 &&
-        existing().adminUids.toSet().difference(existing().participantUids.toSet()).size() == 0;
-      let oldAdmins = existing().adminUids.toSet();
+      let existingAdmins = existing().get('adminUids', []);
+      let adminsAreValid = existing().get('createdBy', '') != '' &&
+        existingAdmins is list && existingAdmins.size() > 0 &&
+        existingAdmins.toSet().difference(existing().participantUids.toSet()).size() == 0;
+      let oldAdmins = existingAdmins.toSet();
       let remainingAdmins = oldAdmins.difference([request.auth.uid].toSet());
       let isLeavingModern = adminsAreValid &&
         isParticipant &&
@@ -335,7 +334,7 @@ service cloud.firestore {
                           request.auth.uid in incoming().participantUids &&
                           incoming().adminUids is list && incoming().adminUids.size() > 0 &&
                           incoming().diff(existing()).affectedKeys().hasOnly(['participantUids', 'participantNames', 'participantAvatars', 'groupName', 'groupDescription', 'adminUids', 'unreadCounts', 'updatedAt'])) ||
-                         (('isGroup' in existing()) && existing().isGroup == true && !(request.auth.uid in incoming().participantUids) &&
+                         ((existing().get('isGroup', false) == true || existing().get('groupName', '') != '') && !(request.auth.uid in incoming().participantUids) &&
                           existing().participantUids.size() == incoming().participantUids.size() + 1 &&
                           existing().participantUids.toSet().difference([request.auth.uid].toSet()) == incoming().participantUids.toSet() &&
                           incoming().participantNames.keys().hasOnly(incoming().participantUids) &&

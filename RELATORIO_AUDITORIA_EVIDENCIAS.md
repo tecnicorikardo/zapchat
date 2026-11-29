@@ -62,7 +62,7 @@ Warnings (não críticos):
 - **Requer:** JDK 21 + Firebase Emulator
 - **Comando:**
   ```powershell
-  $env:JAVA_HOME="C:\Program Files\Java\jdk-21"
+  $env:JAVA_HOME="C:\Program Files\Eclipse Adoptium\jdk-21.0.13.10002-hotspot"
   firebase emulators:exec --only firestore "node --test firestore.test.js"
   ```
 
@@ -262,7 +262,7 @@ supabase functions deploy zapchat-gateway --no-verify-jwt --project-ref igejcydz
 
 ```powershell
 # Windows PowerShell
-$env:JAVA_HOME="C:\Program Files\Java\jdk-21"
+$env:JAVA_HOME="C:\Program Files\Eclipse Adoptium\jdk-21.0.13.10002-hotspot"
 $env:PATH="$env:JAVA_HOME\bin;$env:PATH"
 npm install @firebase/rules-unit-testing firebase
 firebase emulators:exec --only firestore "node --test firestore.test.js"

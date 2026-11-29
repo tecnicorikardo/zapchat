@@ -4,19 +4,16 @@ Atualizado em 29/11/2026 após auditoria de segurança completa.
 
 ## Resumo da Auditoria de Segurança (29/11/2026)
 
-**Status:** ✅ **100% CONFORME** - Nenhuma correção de código necessária
-
 Foram auditados 7 itens críticos de segurança:
-1. ✅ Verificação real do Firebase ID token (assinatura RS256 com JWKS)
-2. ✅ Edge Function usa chave nomeada `ZAPCHAT_SUPABASE_SECRET_KEY`
-3. ✅ Regras Firestore impedem escalação de privilégio em grupos
-4. ✅ Modelos Kotlin com anotações `@PropertyName` corretas
-5. ✅ Transações atômicas em `sendMessage` e `leaveGroup`
-6. ✅ Push notification restaura conversa (remove de `hiddenFor`) antes de navegar
-7. ✅ PWA usa database ID correto sem chaves privilegiadas
+1. Verificação real do Firebase ID token (assinatura RS256 com JWKS)
+2. Edge Function usa chave nomeada `ZAPCHAT_SUPABASE_SECRET_KEY`
+3. Regras Firestore impedem escalação de privilégio em grupos
+4. Modelos Kotlin com anotações `@PropertyName` corretas
+5. Escrita atômica em `sendMessage` (via `WriteBatch` + `FieldValue.increment`) e `leaveGroup`
+6. Push notification restaura conversa (remove de `hiddenFor`) antes de navegar
+7. PWA usa database ID correto sem chaves privilegiadas
 
-**Relatório completo:** `RELATORIO_AUDITORIA_SEGURANCA.md`  
-**Plano técnico:** `.agents/tasks/security-audit/plan.md`
+**Relatório completo:** `RELATORIO_AUDITORIA_SEGURANCA.md` e `RELATORIO_AUDITORIA_EVIDENCIAS.md`
 
 ---
 
@@ -30,8 +27,8 @@ Foram auditados 7 itens críticos de segurança:
 - [x] Operações administrativas são bloqueadas em grupos legados sem metadados válidos de criador/admin, sem promover alguém automaticamente.
 - [x] Testes de regras adicionados para promoção indevida, remoção por não administrador, saída do último administrador, ID determinístico e leitura de conversa inexistente.
 - [x] Propriedades Boolean `isDiscoverable` e `isGroup` lidas por `toObject()` têm `@get:PropertyName` e `@set:PropertyName` com o nome Firestore explícito.
-- [x] Envio da mensagem, atualização da conversa e incremento das não lidas agora ocorrem na mesma transação Firestore.
-- [x] Saída de grupo e transferência do último administrador já usam a transação comum de mutação do grupo.
+- [x] Envio da mensagem, atualização da conversa e incremento das não lidas agora ocorrem no mesmo `WriteBatch` Firestore com `FieldValue.increment`.
+- [x] Saída de grupo e transferência do último administrador usam a operação atômica de mutação do grupo.
 - [x] Push de mensagem envia `notification` e `data`; ao abrir, Android lê `conversationId`, aguarda remover o UID de `hiddenFor` e navega para a conversa.
 - [x] PWA inicializa o Firestore nomeado `ai-studio-android-zapchat-a4f5b7c9-fafa-4c96-a1a5-e0fe14c5f095`.
 - [x] `web/` não contém nomes/padrões de chaves privilegiadas (`service_role`, `sb_secret`, chave privada).
@@ -65,9 +62,9 @@ Foram auditados 7 itens críticos de segurança:
   Valor: <Secret API key do projeto, não usar service_role legada>
   ```
 
-- [ ] **Executar migração SQL:**
+- [ ] **Executar migrações SQL:**
   ```sql
-  -- No SQL Editor do Supabase, executar:
+  -- 1) No SQL Editor do Supabase (supabase/migrations/202611280002_service_role_table_grants.sql):
   grant usage on schema public to service_role;
   grant select, insert, update, delete on table
     public.profiles,
@@ -75,6 +72,11 @@ Foram auditados 7 itens críticos de segurança:
     public.messages
   to service_role;
   grant usage, select on all sequences in schema public to service_role;
+
+  -- 2) Contadores de push de grupo (supabase/migrations/202611290001_group_push_counts.sql):
+  alter table public.messages
+    add column if not exists push_sent_count integer not null default 0,
+    add column if not exists push_failed_count integer not null default 0;
   ```
 
 - [ ] **Deploy da Edge Function:**
@@ -91,7 +93,7 @@ Foram auditados 7 itens críticos de segurança:
 
 - [ ] **Executar testes de regras com JDK 21:**
   ```powershell
-  $env:JAVA_HOME="C:\Program Files\Java\jdk-21"
+  $env:JAVA_HOME="C:\Program Files\Eclipse Adoptium\jdk-21.0.13.10002-hotspot"
   $env:PATH="$env:JAVA_HOME\bin;$env:PATH"
   npm install @firebase/rules-unit-testing firebase
   firebase emulators:exec --only firestore "node --test firestore.test.js"
@@ -123,6 +125,7 @@ Foram auditados 7 itens críticos de segurança:
 - [ ] **Notificação de teste no PWA:** Implementar e testar notificação de teste no perfil do PWA
 
 ### Segurança
+- [ ] **Storage (Prompt 2):** Revisar regras de acesso, limites de tamanho/tipo e limpeza de arquivos órfãos no Firebase Storage / Supabase Storage
 - [ ] **Rotacionar chave service_role legada:** Desativar e rotacionar a chave `service_role` exposta SOMENTE DEPOIS que o gateway estiver validado com a nova `ZAPCHAT_SUPABASE_SECRET_KEY`
 - [ ] **Restringir API keys do Google Cloud:**
   - Firebase Android API key (em `app/google-services.json`): restringir por SHA-1/SHA-256 do app
