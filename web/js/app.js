@@ -3,6 +3,8 @@ import { onAuthStateChanged } from 'firebase/auth';
 import * as authModule from './auth.js';
 import * as chatModule from './chat.js';
 import * as contactsModule from './contacts.js';
+import * as profileModule from './profile.js';
+import * as notificationsModule from './notifications.js';
 
 // SPA Router state
 let currentRoute = '';
@@ -21,11 +23,19 @@ export async function initApp() {
     // Register Service Worker
     await registerServiceWorker();
 
+    // Register FCM foreground message handler
+    notificationsModule.registerForegroundMessageHandler();
+
     // Setup SPA routing
     setupRouter();
 
     // Setup auth state listener
     setupAuthListener();
+
+    // Setup beforeunload to set user offline
+    window.addEventListener('beforeunload', () => {
+      profileModule.setUserOnline(false);
+    });
 
     console.log('[App] Initialization complete');
   } catch (error) {
@@ -124,6 +134,11 @@ function setupAuthListener() {
   onAuthStateChanged(auth, (user) => {
     console.log('[Auth] State changed:', user ? `Logged in as ${user.email}` : 'Not logged in');
 
+    // Set user online status
+    if (user) {
+      profileModule.setUserOnline(true);
+    }
+
     // Get current route path
     const hash = window.location.hash || '#/';
     const route = hash.substring(1);
@@ -182,14 +197,7 @@ function renderContacts() {
  * Render profile screen (placeholder for FEAT-006)
  */
 function renderProfile() {
-  const app = document.getElementById('app');
-  app.innerHTML = `
-    <div class="screen-placeholder">
-      <h1>Profile Screen</h1>
-      <p>Tela de perfil será implementada em FEAT-006</p>
-      <p>Route: #/profile</p>
-    </div>
-  `;
+  profileModule.renderProfile();
 }
 
 /**

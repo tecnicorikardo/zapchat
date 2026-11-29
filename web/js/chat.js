@@ -136,6 +136,9 @@ export function renderChatList() {
     <div class="chat-header">
       <h1 class="header-title">ZapChat</h1>
       <div class="header-actions">
+        <button id="profile-btn" class="btn btn-secondary" style="padding: 8px 16px; font-size: 14px; margin-right: 8px;">
+          Perfil
+        </button>
         <button id="contacts-btn" class="btn btn-secondary" style="padding: 8px 16px; font-size: 14px; margin-right: 8px;">
           Contatos
         </button>
@@ -149,6 +152,12 @@ export function renderChatList() {
     </div>
   `;
   
+  // Setup profile button
+  const profileBtn = document.getElementById('profile-btn');
+  profileBtn.addEventListener('click', () => {
+    window.location.hash = '#/profile';
+  });
+  
   // Setup contacts button
   const contactsBtn = document.getElementById('contacts-btn');
   contactsBtn.addEventListener('click', () => {
@@ -159,6 +168,9 @@ export function renderChatList() {
   const logoutBtn = document.getElementById('logout-btn');
   logoutBtn.addEventListener('click', async () => {
     try {
+      // Import setUserOnline from profile module
+      const { setUserOnline } = await import('./profile.js');
+      await setUserOnline(false);
       await auth.signOut();
       console.log('[Chat] User signed out');
       window.location.hash = '#/login';
